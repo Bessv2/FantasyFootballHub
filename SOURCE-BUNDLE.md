@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `3b9971f` (2026-12-10 23:26:40 +0000)
-- **Generated:** 2026-12-10T23:27:50.285Z
+- **Commit:** `e3434d9` (2026-12-10 23:29:54 +0000)
+- **Generated:** 2026-12-10T23:30:26.230Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -68,7 +68,7 @@ League identity, the public money rules, and templates. Real credentials (config
 
 ### `config/pot.json`
 
-*91 lines*
+*97 lines*
 
 ```json
 {
@@ -136,7 +136,10 @@ League identity, the public money rules, and templates. Real credentials (config
       "           change an override for a week that has not been played yet —",
       "           same rule as salt.",
       "excludeTeams: team ids that can never win a challenge; the best",
-      "           eligible team wins instead. 9 is CPU Team 1."
+      "           eligible team wins instead. 9 is CPU Team 1.",
+      "awards:    week number -> { teamId, detail }, a commissioner's ruling",
+      "           that names a played week's winner outright, skipping the",
+      "           scoring. The detail is shown under the winner."
     ],
     "enabled": true,
     "cadence": "weekly",
@@ -144,6 +147,9 @@ League identity, the public money rules, and templates. Real credentials (config
     "salt": "",
     "payoutId": "challenges",
     "excludeTeams": [9],
+    "awards": {
+      "9": { "teamId": 3, "detail": "Commissioner's call: busted at 102.1, then scored 97.64 in Week 13" }
+    },
     "overrides": {
       "1": "highScore",
       "2": "receiverRoom",
@@ -2224,7 +2230,7 @@ export function computePositionalStats(teamWeeks, teamStats) {
 
 ### `scripts/lib/challenges.mjs`
 
-*603 lines*
+*625 lines*
 
 ```javascript
 /**
@@ -2711,6 +2717,7 @@ export function computeChallenges({
   payouts = new Map(),
   deck = CHALLENGE_DECK,
   excludeTeams = [],
+  awards = {},
 }) {
   // Teams that can't win a challenge (the CPU placeholder). They still count
   // in the week's context, e.g. as someone's opponent; they just can't be paid.
@@ -2745,6 +2752,27 @@ export function computeChallenges({
     };
 
     if (sealed || !rows.length || !card) return base;
+
+    // A commissioner's ruling for a played week: name the winner outright and
+    // skip the scoring.
+    const award = awards[slot.week] ?? awards[String(slot.week)];
+    if (award) {
+      const stats = statsById.get(award.teamId);
+      return {
+        ...base,
+        commissionerAward: true,
+        winner: {
+          teamId: award.teamId,
+          teamName: stats?.teamName ?? `Team ${award.teamId}`,
+          managerName: stats?.managerName ?? null,
+          logo: stats?.logo ?? null,
+          value: null,
+          detail: award.detail ?? "Commissioner's call",
+          amount,
+        },
+        tiedWith: [],
+      };
+    }
 
     const ctx = { week: rows };
     const scored = rows
@@ -6324,7 +6352,7 @@ main().catch((error) => {
 
 ### `scripts/build.mjs`
 
-*795 lines*
+*796 lines*
 
 ```javascript
 /**
@@ -6578,6 +6606,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
     teamStats,
     weeksPlayed: Math.max(0, ...settled),
     excludeTeams: config.excludeTeams ?? [],
+    awards: config.awards ?? {},
     payouts: perWeek,
   });
 
@@ -13804,7 +13833,7 @@ describe('challengePayoutStatus', () => {
 
 ### `tests/challenges.test.mjs`
 
-*559 lines*
+*577 lines*
 
 ```javascript
 /**
@@ -14364,6 +14393,24 @@ test('excluded teams cannot win a challenge; the best eligible team does', () =>
   ];
   const [w] = computeChallenges({ schedule, teamWeeks, weeksPlayed: 1, excludeTeams: [9] });
   assert.equal(w.winner.teamId, 2);
+});
+
+test('a commissioner award names the winner of a played week outright', () => {
+  const schedule = { weeks: [{ week: 1, challengeId: 'closestTo100' }] };
+  const teamWeeks = [
+    { week: 1, teamId: 3, score: 102.1, opponentScore: 110, won: false },
+    { week: 1, teamId: 2, score: 140, opponentScore: 100, won: true },
+  ];
+  const [w] = computeChallenges({
+    schedule,
+    teamWeeks,
+    weeksPlayed: 1,
+    payouts: new Map([[1, 15]]),
+    awards: { 1: { teamId: 3, detail: "Commissioner's call" } },
+  });
+  assert.equal(w.winner.teamId, 3);
+  assert.equal(w.winner.amount, 15);
+  assert.equal(w.noWinner, undefined);
 });
 ```
 
@@ -15992,4 +16039,4 @@ jobs:
 
 ---
 
-*47 files, 15,649 lines.*
+*47 files, 15,696 lines.*

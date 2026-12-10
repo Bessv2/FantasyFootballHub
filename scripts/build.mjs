@@ -249,6 +249,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
     teamStats,
     weeksPlayed: Math.max(0, ...settled),
     excludeTeams: config.excludeTeams ?? [],
+    awards: config.awards ?? {},
     payouts: perWeek,
   });
 

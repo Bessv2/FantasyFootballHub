@@ -63,7 +63,10 @@
       "           change an override for a week that has not been played yet —",
       "           same rule as salt.",
       "excludeTeams: team ids that can never win a challenge; the best",
-      "           eligible team wins instead. 9 is CPU Team 1."
+      "           eligible team wins instead. 9 is CPU Team 1.",
+      "awards:    week number -> { teamId, detail }, a commissioner's ruling",
+      "           that names a played week's winner outright, skipping the",
+      "           scoring. The detail is shown under the winner."
     ],
     "enabled": true,
     "cadence": "weekly",
@@ -71,6 +74,9 @@
     "salt": "",
     "payoutId": "challenges",
     "excludeTeams": [9],
+    "awards": {
+      "9": { "teamId": 3, "detail": "Commissioner's call: busted at 102.1, then scored 97.64 in Week 13" }
+    },
     "overrides": {
       "1": "highScore",
       "2": "receiverRoom",
