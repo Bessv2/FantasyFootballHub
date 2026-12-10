@@ -58,7 +58,7 @@ carrying it, and a link to ESPN's Gamecast. Set your team once (Teams → yours 
 field**, starters in bold.
 
 This is the one panel that does **not** come from the build. Scores move by the
-minute and the build runs every 30 minutes at most, so a "live" panel refreshed on that
+minute and the build runs every 5 minutes at most, so a "live" panel refreshed on that
 cadence would be worse than none. ESPN's public scoreboard sends
 `Access-Control-Allow-Origin: *`, so the page calls it directly and re-polls
 every 45 seconds — but only while a game is actually in progress, only while the
@@ -526,12 +526,23 @@ Fetches, builds, commits, pushes. Cloudflare redeploys automatically.
 
 ## Automation — the hands-off option
 
-`.github/workflows/update.yml` runs every 30 minutes during games (Thu 8 PM–midnight, Sun 10 AM–midnight,
-Mon 8 PM–midnight ET) and every 3 hours otherwise — about 415 runs a month,
-inside Cloudflare Pages' free 500 builds. It fetches,
-rebuilds, runs the tests, and commits **only when something actually
-changed** — Cloudflare redeploys off that push. You never have to touch it
-during the season.
+`.github/workflows/update.yml` runs every 5 minutes during games (Thu 8 PM–midnight,
+Sat 1 PM–midnight, Sun 10 AM–midnight, Mon 8 PM–midnight ET) and every 3 hours
+otherwise. It fetches, rebuilds, runs the tests, and publishes **only when
+something actually changed**. An open page checks for new data every 2 minutes
+and reloads itself (except on the mock draft and big board, which show a
+Reload button instead).
+
+Publishing has two modes, because Cloudflare Pages' free plan allows only 500
+Git builds a month and 5-minute updates would need about 1,100:
+
+- **Direct upload (fast).** Add repository secrets `CLOUDFLARE_API_TOKEN` (a
+  token with *Account → Cloudflare Pages → Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
+  Each change is then uploaded with `wrangler pages deploy`, and the commit is
+  marked `[skip ci]` so Cloudflare doesn't also build it. Every run can publish.
+- **Git build (fallback).** Without those secrets, or if an upload fails, the
+  commit is pushed normally and Cloudflare builds it, but scheduled runs
+  publish at most once every 30 minutes to stay inside the 500.
 
 **To switch it on**, add two repository secrets — Settings → Secrets and
 variables → Actions → New repository secret:

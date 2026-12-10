@@ -3,37 +3,44 @@ name: Update league data
 # Keeps the hub current without anyone running anything.
 #
 # Pulls from ESPN, rebuilds the site, and commits only when something actually
-# changed. Cloudflare Pages redeploys off that push, so the whole chain is
-# hands-off.
+# changed.
 #
 # Requires two repository secrets (Settings -> Secrets and variables ->
 # Actions): ESPN_S2 and ESPN_SWID. See the README.
+#
+# Publishing. Cloudflare Pages' free plan allows 500 Git builds a month, and
+# 5-minute game-day runs would use ~1,100. So:
+#   - With CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets set, each
+#     change is uploaded straight to Pages with wrangler (a direct upload, not
+#     a Git build) and the commit says [skip ci] so Cloudflare doesn't also
+#     build it. Every 5-minute run can publish.
+#   - Without them, or if the upload fails, the commit has no [skip ci] and
+#     Cloudflare builds it as before, but at most once every 30 minutes, which
+#     keeps to roughly the old ~415 builds a month.
 
 on:
   schedule:
     # Cron is UTC. Times below are Eastern Standard Time (UTC-5); during
     # daylight time (before early November) each window lands an hour early.
+    # GitHub may start a scheduled run a few minutes late when it is busy.
     #
-    # Every 30 minutes while games are on:
-    #   Thursday 8 PM - midnight   (Fri 01:00-05:00 UTC)
-    - cron: '*/30 1-4 * * 5'
-    - cron: '0 5 * * 5'
-    #   Sunday 10 AM - midnight    (Sun 15:00 - Mon 05:00 UTC)
-    - cron: '*/30 15-23 * * 0'
-    - cron: '*/30 0-4 * * 1'
-    - cron: '0 5 * * 1'
-    #   Monday 8 PM - midnight     (Tue 01:00-05:00 UTC)
-    - cron: '*/30 1-4 * * 2'
-    - cron: '0 5 * * 2'
+    # Every 5 minutes while games are on:
+    #   Thursday 8 PM - midnight   (Fri 01:00-04:55 UTC)
+    - cron: '*/5 1-4 * * 5'
+    #   Saturday 1 PM - midnight   (Sat 18:00 - Sun 04:55 UTC; December games)
+    - cron: '*/5 18-23 * * 6'
+    - cron: '*/5 0-4 * * 0'
+    #   Sunday 10 AM - midnight    (Sun 15:00 - Mon 04:55 UTC)
+    - cron: '*/5 15-23 * * 0'
+    - cron: '*/5 0-4 * * 1'
+    #   Monday 8 PM - midnight     (Tue 01:00-04:55 UTC)
+    - cron: '*/5 1-4 * * 2'
     #
-    # Every 3 hours the rest of the week, skipping hours a window already
-    # covers so no slot fires twice. About 96 runs a week (~415 a month),
-    # under Cloudflare Pages' free 500 builds with room for manual pushes.
-    - cron: '0 */3 * * 3,4,6'
-    - cron: '0 0,6-21/3 * * 5'
-    - cron: '0 0-12/3 * * 0'
-    - cron: '0 6-21/3 * * 1'
-    - cron: '0 0,6-21/3 * * 2'
+    # Every 3 hours the rest of the time, skipping hours a window covers.
+    - cron: '0 6-21/3 * * 1,2,5'
+    - cron: '0 */3 * * 3,4'
+    - cron: '0 0-15/3 * * 6'
+    - cron: '0 6-12/3 * * 0'
   workflow_dispatch:
     inputs:
       force:
@@ -57,6 +64,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          # Enough history to see when the last Git-built update went out.
+          fetch-depth: 50
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -105,8 +115,12 @@ jobs:
       - name: Run tests
         run: node --test tests/*.test.mjs
 
-      - name: Commit and push if anything changed
+      - name: Publish if anything changed
         id: commit
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: fantasyfootballhub
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -120,17 +134,37 @@ jobs:
 
           WEEKS=$(node -e "try{console.log(require('./docs/data/hub.json').status.weeksPlayed)}catch{console.log(0)}")
           PHASE=$(node -e "try{console.log(require('./docs/data/hub.json').phase.headline)}catch{console.log('Update')}")
+          if [ "$WEEKS" -gt 0 ]; then MSG="Week $WEEKS"; else MSG="$PHASE"; fi
 
-          if [ "$WEEKS" -gt 0 ]; then
-            MSG="Week $WEEKS"
-          else
-            MSG="$PHASE"
+          MODE=git
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            if npx --yes wrangler@3 pages deploy docs --project-name="$PAGES_PROJECT" \
+                 --branch=main --commit-dirty=true; then
+              MODE=direct
+            else
+              echo "::warning::Direct upload failed; falling back to a Cloudflare Git build."
+            fi
           fi
 
-          git commit -m "$MSG [automated]"
+          if [ "$MODE" = "git" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            # Guard the 500-builds budget: one Git build per 30 minutes at most.
+            LAST=$(git log -50 --format='%ct %s' | awk '/\[automated\]/ && !/\[skip ci\]/ {print $1; exit}')
+            if [ -n "$LAST" ] && [ $(( $(date +%s) - LAST )) -lt 1740 ]; then
+              echo "Published a Git build under 30 minutes ago; holding this change for the next run."
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          if [ "$MODE" = "direct" ]; then
+            git commit -q -m "$MSG [automated] [skip ci]"
+          else
+            git commit -q -m "$MSG [automated]"
+          fi
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "Published: $MSG"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Published: $MSG ($MODE)"
 
       - name: Summary
         if: always()
@@ -139,7 +173,11 @@ jobs:
             echo "### League data update"
             echo ""
             if [ "${{ steps.commit.outputs.changed }}" = "true" ]; then
-              echo "Published new data. Cloudflare Pages will redeploy shortly."
+              if [ "${{ steps.commit.outputs.mode }}" = "direct" ]; then
+                echo "Published new data straight to Cloudflare Pages."
+              else
+                echo "Published new data. Cloudflare Pages will build it shortly."
+              fi
             else
               echo "No changes since the last run."
             fi

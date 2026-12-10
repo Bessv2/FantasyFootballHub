@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `99023e0` (2026-12-10 18:33:18 +0000)
-- **Generated:** 2026-12-10T18:33:47.113Z
+- **Commit:** `9289176` (2026-12-10 23:08:09 +0000)
+- **Generated:** 2026-12-10T23:19:12.796Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -8334,7 +8334,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
   <footer class="site-footer">
     <div class="wrap">
       <p>
-        Data from ESPN, updated every 30 minutes during games. Last built:
+        Data from ESPN, updated every 5 minutes during games. Last built:
         <time id="generated-at">—</time>.
       </p>
       <p id="fixture-warning" hidden>
@@ -9320,7 +9320,7 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
 
 ### `docs/assets/app.js`
 
-*3034 lines*
+*3091 lines*
 
 ```javascript
 import { createMockDraft, advanceToUser, makePick, gradeDraft, rosterNeeds } from './mock.js';
@@ -9885,6 +9885,8 @@ function renderOverview() {
       </section>`);
   }
 
+  if (hub.bracket) parts.push(overviewPlayoffs(hub.bracket));
+
   parts.push(renderRecaps(hub.recaps));
 
   // --- Stat tiles -------------------------------------------------------
@@ -9907,8 +9909,8 @@ function renderOverview() {
       </li>
       <li class="stat">
         <span class="stat__label">Playoff spots</span>
-        <span class="stat__value">${esc(league.playoffTeams)}</span>
-        <span class="stat__note">of ${esc(league.size)} teams</span>
+        <span class="stat__value">${hub.bracket ? '8' : esc(league.playoffTeams)}</span>
+        <span class="stat__note">${hub.bracket ? 'plus a play-in for the 8 seed' : `of ${esc(league.size)} teams`}</span>
       </li>
     </ul>`);
 
@@ -11834,14 +11836,59 @@ function renderPlayoffs() {
     <div class="bracket-round">${games(['sf1', 'sf2'])}</div>
     <h3>Final and third place · Week ${esc(finalRound.week)}</h3>
     <div class="bracket-round">${games(['final', 'third'])}</div>
-    ${fold('How the playoffs work', 'Seeding, the play-in, scoring and ties', `
+    ${playoffRules(b)}`;
+}
+
+/** Which round is being played now: the first with a game still to finish. */
+function currentRound(b) {
+  const order = [['Play-in', ['playin']], ['Quarterfinals', ['qf1', 'qf2', 'qf3', 'qf4']],
+    ['Semifinals', ['sf1', 'sf2']], ['Final and third place', ['final', 'third']]];
+  for (const [name, ids] of order) {
+    const gs = b.games.filter((g) => ids.includes(g.id));
+    if (gs.some((g) => g.status !== 'final')) return { name, games: gs };
+  }
+  return null;
+}
+
+/** The plain-language rules, always on show: people check them mid-week. */
+function playoffRules(b) {
+  const r = (n) => b.format.rounds.find((x) => x.name === n)?.week ?? '';
+  const finalRound = b.format.rounds[b.format.rounds.length - 1];
+  const seedRows = b.seeds.map((s) => `<tr><td class="num">${esc(s.seed)}</td><td>${esc(s.teamName)}</td>
+    <td>${s.status === 'bracket' ? 'In' : s.status === 'playIn' ? 'Play-in' : 'Out'}</td></tr>`).join('');
+  return `
+    <div class="card" style="margin-top:1.5rem">
+      <h3>How the playoffs work</h3>
+      <ol>
+        <li><strong>Who's in.</strong> Seeds come from the final Week 13 standings (record, then points for).
+          ${b.excluded.map((e) => `${esc(e.teamName)} is not eligible, so everyone below it moves up a seed.`).join(' ')}</li>
+        <li><strong>Play-in, Week ${esc(b.format.playInWeek)}.</strong> Seeds 1–7 are in. Seeds 8 and 9 play each other; the winner becomes the 8 seed.</li>
+        <li><strong>Quarterfinals, Week ${esc(r('Quarterfinals'))}.</strong> 1 vs play-in winner, 4 vs 5, 2 vs 7, 3 vs 6.</li>
+        <li><strong>Semifinals, Week ${esc(r('Semifinals'))}.</strong> Winners of 1/8 vs 4/5, and 2/7 vs 3/6. No reseeding.</li>
+        <li><strong>Final and third-place game, Week ${esc(finalRound.week)}.</strong> Semifinal losers play for third.</li>
+      </ol>
       <ul>
-        <li>Seeds are the final regular-season standings (record, then points). ${b.excluded.map((e) => `${esc(e.teamName)} is not eligible${e.reason ? ` (${esc(e.reason)})` : ''}.`).join(' ')}</li>
-        <li>Seeds 1–7 go straight into the bracket. Seeds 8 and 9 play in Week ${esc(b.format.playInWeek)}; the winner is the 8 seed and plays the 1 seed.</li>
-        <li>Every game is decided by each team's ESPN score that week. ESPN keeps every team in a matchup, but its own bracket is ignored here.</li>
-        ${finalRound.scoring === 'bestBall' ? `<li>ESPN's season ends before Week ${esc(finalRound.week)}, so the final and third-place game are <strong>best ball</strong>: each team's best possible lineup from its roster's Week ${esc(finalRound.week)} points, injured reserve excluded. No lineup to set.</li>` : `<li>Set your lineup in ESPN as usual every week, through the Week ${esc(finalRound.week)} final.</li>`}
-        <li>${esc(b.format.tiebreak)}</li>
-      </ul>`)}`;
+        <li><strong>Scoring:</strong> each game is your ESPN score for that week. Set your lineup in ESPN as usual.
+          ESPN's own bracket and pairings don't count here — only the points do.</li>
+        <li><strong>Ties:</strong> ${esc(b.format.tiebreak)}</li>
+        <li><strong>Prize money:</strong> 1st, 2nd and 3rd are paid from this bracket.</li>
+      </ul>
+      <div class="table-scroll"><table><caption>Seeds</caption><thead><tr><th scope="col" class="num">Seed</th><th scope="col">Team</th><th scope="col">Status</th></tr></thead><tbody>${seedRows}</tbody></table></div>
+    </div>`;
+}
+
+/** Overview card: the round in play and a way into the full bracket. */
+function overviewPlayoffs(b) {
+  const champ = b.places.first;
+  if (champ) return `<div class="card" style="margin-bottom:1.5rem"><h3>Playoffs</h3>
+    <p>🏆 <strong>${esc(champ.teamName)}</strong> are league champions. <a href="#playoffs">See the bracket</a></p></div>`;
+  const cur = currentRound(b);
+  return `<div class="card" style="margin-bottom:1.5rem">
+    <h3>Playoffs · ${esc(cur?.name ?? '')}</h3>
+    <p>${b.excluded.map((e) => esc(e.teamName)).join(', ')} ${b.excluded.length === 1 ? 'is' : 'are'} not eligible; seeds 8 and 9 meet in a Week ${esc(b.format.playInWeek)} play-in, then an 8-team bracket through Week ${esc(b.format.rounds.at(-1).week)}.
+      <a href="#playoffs">Full bracket and rules</a></p>
+    <div class="bracket-round">${(cur?.games ?? []).map(bracketGame).join('')}</div>
+  </div>`;
 }
 
 // --- Weekly challenge ------------------------------------------------------
@@ -12240,27 +12287,37 @@ function initTheme() {
 
 // --- New data --------------------------------------------------------------
 
-/** How often an open tab asks whether a newer build has been published. */
-const NEW_DATA_CHECK_MS = 10 * 60 * 1000;
+/** How often a visible tab asks whether a newer build has been published. */
+const NEW_DATA_CHECK_MS = 2 * 60 * 1000;
+
+/** Views where a reload would throw away something the visitor is doing. */
+const NO_AUTO_RELOAD = new Set(['mock', 'board']);
 
 /**
- * The data is rebuilt every 30 minutes during games, but a phone tab can stay open for
- * days. When the tab comes back into view (at most every NEW_DATA_CHECK_MS),
- * re-read hub.json's build time and offer a reload if it moved. Never reloads
- * by itself: that would throw away a mock draft in progress.
+ * On game days the data is republished every few minutes, and people leave the
+ * hub open to follow their matchup. While the tab is visible, re-read
+ * hub.json's build time every NEW_DATA_CHECK_MS (and whenever the tab comes
+ * back into view). When it has moved, reload in place so scores keep up, except
+ * on the mock draft and big board, where a reload would wipe work in progress;
+ * there, show the Reload button instead.
  */
 function watchForNewData(loadedAt) {
   let lastCheck = Date.now();
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < NEW_DATA_CHECK_MS) return;
+  const check = async () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < NEW_DATA_CHECK_MS - 1000) return;
     lastCheck = Date.now();
     try {
       const { generatedAt } = await loadJson('data/hub.json');
-      if (generatedAt && generatedAt !== loadedAt) $('#update-notice').hidden = false;
+      if (!generatedAt || generatedAt === loadedAt) return;
+      const view = (currentRoute ?? '').split('/')[0];
+      if (NO_AUTO_RELOAD.has(view)) $('#update-notice').hidden = false;
+      else location.reload();
     } catch {
-      // Offline or mid-deploy: try again next time the tab is shown.
+      // Offline or mid-deploy: try again on the next check.
     }
-  });
+  };
+  setInterval(check, NEW_DATA_CHECK_MS);
+  document.addEventListener('visibilitychange', check);
   $('#update-reload').addEventListener('click', () => location.reload());
 }
 
@@ -12641,7 +12698,7 @@ export function rosterNeeds(roster, startingSlots) {
 #
 # `connect-src` names one host for the same reason: site.api.espn.com is
 # ESPN's public scoreboard, fetched in the browser rather than at build time
-# because scores move by the minute and the build runs every 30 minutes at best. It is a
+# because scores move by the minute and the build runs every 5 minutes at best. It is a
 # read-only GET of public data, and no credentials go with it — the league
 # cookies live only in the Node fetcher and never reach the page.
 #
@@ -15696,7 +15753,7 @@ Daily GitHub Actions run: fetch, build, test, commit only on change.
 
 ### `.github/workflows/update.yml`
 
-*147 lines*
+*185 lines*
 
 ```yaml
 name: Update league data
@@ -15704,37 +15761,44 @@ name: Update league data
 # Keeps the hub current without anyone running anything.
 #
 # Pulls from ESPN, rebuilds the site, and commits only when something actually
-# changed. Cloudflare Pages redeploys off that push, so the whole chain is
-# hands-off.
+# changed.
 #
 # Requires two repository secrets (Settings -> Secrets and variables ->
 # Actions): ESPN_S2 and ESPN_SWID. See the README.
+#
+# Publishing. Cloudflare Pages' free plan allows 500 Git builds a month, and
+# 5-minute game-day runs would use ~1,100. So:
+#   - With CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets set, each
+#     change is uploaded straight to Pages with wrangler (a direct upload, not
+#     a Git build) and the commit says [skip ci] so Cloudflare doesn't also
+#     build it. Every 5-minute run can publish.
+#   - Without them, or if the upload fails, the commit has no [skip ci] and
+#     Cloudflare builds it as before, but at most once every 30 minutes, which
+#     keeps to roughly the old ~415 builds a month.
 
 on:
   schedule:
     # Cron is UTC. Times below are Eastern Standard Time (UTC-5); during
     # daylight time (before early November) each window lands an hour early.
+    # GitHub may start a scheduled run a few minutes late when it is busy.
     #
-    # Every 30 minutes while games are on:
-    #   Thursday 8 PM - midnight   (Fri 01:00-05:00 UTC)
-    - cron: '*/30 1-4 * * 5'
-    - cron: '0 5 * * 5'
-    #   Sunday 10 AM - midnight    (Sun 15:00 - Mon 05:00 UTC)
-    - cron: '*/30 15-23 * * 0'
-    - cron: '*/30 0-4 * * 1'
-    - cron: '0 5 * * 1'
-    #   Monday 8 PM - midnight     (Tue 01:00-05:00 UTC)
-    - cron: '*/30 1-4 * * 2'
-    - cron: '0 5 * * 2'
+    # Every 5 minutes while games are on:
+    #   Thursday 8 PM - midnight   (Fri 01:00-04:55 UTC)
+    - cron: '*/5 1-4 * * 5'
+    #   Saturday 1 PM - midnight   (Sat 18:00 - Sun 04:55 UTC; December games)
+    - cron: '*/5 18-23 * * 6'
+    - cron: '*/5 0-4 * * 0'
+    #   Sunday 10 AM - midnight    (Sun 15:00 - Mon 04:55 UTC)
+    - cron: '*/5 15-23 * * 0'
+    - cron: '*/5 0-4 * * 1'
+    #   Monday 8 PM - midnight     (Tue 01:00-04:55 UTC)
+    - cron: '*/5 1-4 * * 2'
     #
-    # Every 3 hours the rest of the week, skipping hours a window already
-    # covers so no slot fires twice. About 96 runs a week (~415 a month),
-    # under Cloudflare Pages' free 500 builds with room for manual pushes.
-    - cron: '0 */3 * * 3,4,6'
-    - cron: '0 0,6-21/3 * * 5'
-    - cron: '0 0-12/3 * * 0'
-    - cron: '0 6-21/3 * * 1'
-    - cron: '0 0,6-21/3 * * 2'
+    # Every 3 hours the rest of the time, skipping hours a window covers.
+    - cron: '0 6-21/3 * * 1,2,5'
+    - cron: '0 */3 * * 3,4'
+    - cron: '0 0-15/3 * * 6'
+    - cron: '0 6-12/3 * * 0'
   workflow_dispatch:
     inputs:
       force:
@@ -15758,6 +15822,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          # Enough history to see when the last Git-built update went out.
+          fetch-depth: 50
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -15806,8 +15873,12 @@ jobs:
       - name: Run tests
         run: node --test tests/*.test.mjs
 
-      - name: Commit and push if anything changed
+      - name: Publish if anything changed
         id: commit
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: fantasyfootballhub
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -15821,17 +15892,37 @@ jobs:
 
           WEEKS=$(node -e "try{console.log(require('./docs/data/hub.json').status.weeksPlayed)}catch{console.log(0)}")
           PHASE=$(node -e "try{console.log(require('./docs/data/hub.json').phase.headline)}catch{console.log('Update')}")
+          if [ "$WEEKS" -gt 0 ]; then MSG="Week $WEEKS"; else MSG="$PHASE"; fi
 
-          if [ "$WEEKS" -gt 0 ]; then
-            MSG="Week $WEEKS"
-          else
-            MSG="$PHASE"
+          MODE=git
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            if npx --yes wrangler@3 pages deploy docs --project-name="$PAGES_PROJECT" \
+                 --branch=main --commit-dirty=true; then
+              MODE=direct
+            else
+              echo "::warning::Direct upload failed; falling back to a Cloudflare Git build."
+            fi
           fi
 
-          git commit -m "$MSG [automated]"
+          if [ "$MODE" = "git" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            # Guard the 500-builds budget: one Git build per 30 minutes at most.
+            LAST=$(git log -50 --format='%ct %s' | awk '/\[automated\]/ && !/\[skip ci\]/ {print $1; exit}')
+            if [ -n "$LAST" ] && [ $(( $(date +%s) - LAST )) -lt 1740 ]; then
+              echo "Published a Git build under 30 minutes ago; holding this change for the next run."
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          if [ "$MODE" = "direct" ]; then
+            git commit -q -m "$MSG [automated] [skip ci]"
+          else
+            git commit -q -m "$MSG [automated]"
+          fi
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "Published: $MSG"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Published: $MSG ($MODE)"
 
       - name: Summary
         if: always()
@@ -15840,7 +15931,11 @@ jobs:
             echo "### League data update"
             echo ""
             if [ "${{ steps.commit.outputs.changed }}" = "true" ]; then
-              echo "Published new data. Cloudflare Pages will redeploy shortly."
+              if [ "${{ steps.commit.outputs.mode }}" = "direct" ]; then
+                echo "Published new data straight to Cloudflare Pages."
+              else
+                echo "Published new data. Cloudflare Pages will build it shortly."
+              fi
             else
               echo "No changes since the last run."
             fi
@@ -15878,4 +15973,4 @@ jobs:
 
 ---
 
-*47 files, 15,535 lines.*
+*47 files, 15,630 lines.*
