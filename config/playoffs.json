@@ -9,9 +9,10 @@
     "by the two teams' scores that week, whoever ESPN pairs them with. Ties go",
     "to the higher seed.",
     "",
-    "ESPN's season ends at Week 16, so the Week 17 final has no ESPN lineups:",
-    "it is scored as best ball (each roster's best legal lineup that week).",
-    "finalAfter is when a best-ball week counts as final (after Monday night).",
+    "ESPN runs Weeks 14-17 too (a 9-team ESPN playoff that still includes the",
+    "CPU team); its bracket is ignored, only each team's weekly score is used.",
+    "A round placed after ESPN's last week would be scored as best ball: add",
+    "\"scoring\": \"bestBall\" and a \"finalAfter\" time to it.",
     "",
     "manualScores overrides any score by hand: { \"17\": { \"8\": 151.4 } }"
   ],
@@ -24,7 +25,7 @@
   "rounds": [
     { "name": "Quarterfinals", "week": 15 },
     { "name": "Semifinals", "week": 16 },
-    { "name": "Final", "week": 17, "scoring": "bestBall", "finalAfter": "2026-12-29T15:00:00Z" }
+    { "name": "Final", "week": 17 }
   ],
   "manualScores": {}
 }

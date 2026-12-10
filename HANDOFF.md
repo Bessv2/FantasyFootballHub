@@ -471,12 +471,12 @@ nine real teams do not fit ESPN's 8-team bracket. `config/playoffs.json` +
 4v5, 2v7, 3v6), semifinals Week 16, final and 3rd place Week 17. Each game is
 decided by the two teams' ESPN scores that week, whoever ESPN pairs them with
 (ESPN keeps all ten teams in a winners' or consolation game through Week 16).
-Ties go to the higher seed. ESPN's season ends at Week 16, so Week 17 has no
-lineups: `fetch.mjs` pulls every roster for that week into
-`data/raw/{season}/extra-weeks/17.json` and the build scores it as **best
-ball** (best legal lineup, IR excluded), final after `finalAfter`. That ESPN
-serves Week 17 player points for this league is **unverified**; if it does not,
-enter the scores in `manualScores` (they override anything and count as final).
+Ties go to the higher seed. The commissioner moved ESPN's playoffs to Weeks
+14–17 (9 teams, CPU still in it, so ESPN's bracket is ignored), so every round is
+an ordinary ESPN week. A round placed after ESPN's final scoring period would be
+scored as **best ball** instead (`"scoring": "bestBall"`, `finalAfter`):
+`fetch.mjs` pulls that week's rosters into `extra-weeks/` — unverified against
+ESPN, kept as a fallback. `manualScores` overrides any score and counts as final.
 Standings and team records now cover the regular season only, so the
 consolation games do not reshuffle the seeds. The private ledger takes 1st–3rd
 from the bracket once decided.

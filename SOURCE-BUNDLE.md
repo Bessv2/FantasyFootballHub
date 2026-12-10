@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `261d69e` (2026-12-10 17:54:23 +0000)
-- **Generated:** 2026-12-10T18:33:11.506Z
+- **Commit:** `99023e0` (2026-12-10 18:33:18 +0000)
+- **Generated:** 2026-12-10T18:33:47.113Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -11839,7 +11839,7 @@ function renderPlayoffs() {
         <li>Seeds are the final regular-season standings (record, then points). ${b.excluded.map((e) => `${esc(e.teamName)} is not eligible${e.reason ? ` (${esc(e.reason)})` : ''}.`).join(' ')}</li>
         <li>Seeds 1–7 go straight into the bracket. Seeds 8 and 9 play in Week ${esc(b.format.playInWeek)}; the winner is the 8 seed and plays the 1 seed.</li>
         <li>Every game is decided by each team's ESPN score that week. ESPN keeps every team in a matchup, but its own bracket is ignored here.</li>
-        <li>ESPN's season ends before Week ${esc(finalRound.week)}, so the final and third-place game are <strong>best ball</strong>: each team's best possible lineup from its roster's Week ${esc(finalRound.week)} points, injured reserve excluded. No lineup to set.</li>
+        ${finalRound.scoring === 'bestBall' ? `<li>ESPN's season ends before Week ${esc(finalRound.week)}, so the final and third-place game are <strong>best ball</strong>: each team's best possible lineup from its roster's Week ${esc(finalRound.week)} points, injured reserve excluded. No lineup to set.</li>` : `<li>Set your lineup in ESPN as usual every week, through the Week ${esc(finalRound.week)} final.</li>`}
         <li>${esc(b.format.tiebreak)}</li>
       </ul>`)}`;
 }

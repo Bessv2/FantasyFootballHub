@@ -45,9 +45,10 @@ Thursday night's partial scores; until then it shows as in progress.
 The league runs its own bracket (the **Playoffs** tab) instead of ESPN's: CPU
 Team 1 is ineligible, seeds 1–7 go straight in, seeds 8 and 9 meet in a Week 14
 play-in, then quarterfinals (Week 15), semifinals (Week 16) and the final plus a
-3rd-place game (Week 17). Games are decided on each team's ESPN score that week;
-ties go to the higher seed. ESPN's season ends at Week 16, so the Week 17 games
-are best ball. Settings and hand overrides live in `config/playoffs.json`.
+3rd-place game (Week 17). Games are decided on each team's ESPN score that week,
+whoever ESPN pairs them with; ties go to the higher seed. ESPN's own playoff
+(Weeks 14–17, 9 teams) still includes the CPU team, so its bracket is ignored.
+Settings and hand overrides live in `config/playoffs.json`.
 
 ## Live scoreboard
 
