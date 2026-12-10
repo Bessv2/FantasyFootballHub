@@ -238,6 +238,27 @@ async function fetchSeason(client, season) {
   }
   await sleep(POLITE_DELAY_MS);
 
+  // ---- Weeks past ESPN's season (the league's own playoff bracket) --------
+  // config/playoffs.json can schedule a round after ESPN's final scoring
+  // period (the Week 17 final). ESPN has no matchups or lineups for it, so
+  // fetch every roster with that week's player points and let the build score
+  // it as best ball. Only once ESPN is on its last week, and fail-soft: the
+  // commissioner can always enter the score in manualScores instead.
+  const playoffs = await readJsonIfExists(path.join(ROOT, 'config', 'playoffs.json'));
+  const extraWeeks = playoffs?.enabled
+    ? (playoffs.rounds ?? []).map((r) => r.week).filter((w) => w > finalPeriod)
+    : [];
+  for (const week of latestPeriod >= finalPeriod ? extraWeeks : []) {
+    try {
+      const rosters = await client.getRostersForWeek(season, week);
+      await writeJson(path.join(dir, 'extra-weeks', `${week}.json`), rosters);
+      log(`  week ${week} rosters (league playoffs): ${rosters.teams?.length ?? 0} teams`);
+    } catch (error) {
+      log(`  week ${week} rosters (league playoffs): unavailable (${error.message})`);
+    }
+    await sleep(POLITE_DELAY_MS);
+  }
+
   // ---- Draft pool (for the mock draft) -----------------------------------
   // Ranked for THIS league's format. Josh Allen is SUPERFLEX #1 but PPR #36 —
   // a board built with the wrong rankType is one nobody here would draft from.

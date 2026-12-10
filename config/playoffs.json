@@ -1,0 +1,30 @@
+{
+  "_readme": [
+    "The league's own playoff bracket, hosted on the site instead of ESPN's.",
+    "",
+    "Seeds are the final regular-season standings with 'excluded' teams removed.",
+    "Seeds 1-7 go straight into the 8-team bracket; seeds 8 and 9 meet in a",
+    "play-in, and the winner is the 8 seed. Bracket: 1v8, 4v5, 2v7, 3v6, then",
+    "the semifinals, then the final and a 3rd-place game. Each game is decided",
+    "by the two teams' scores that week, whoever ESPN pairs them with. Ties go",
+    "to the higher seed.",
+    "",
+    "ESPN's season ends at Week 16, so the Week 17 final has no ESPN lineups:",
+    "it is scored as best ball (each roster's best legal lineup that week).",
+    "finalAfter is when a best-ball week counts as final (after Monday night).",
+    "",
+    "manualScores overrides any score by hand: { \"17\": { \"8\": 151.4 } }"
+  ],
+  "enabled": true,
+  "excluded": [
+    { "teamId": 9, "reason": "CPU-managed placeholder team, not eligible for the playoffs" }
+  ],
+  "bracketSize": 8,
+  "playIn": { "week": 14 },
+  "rounds": [
+    { "name": "Quarterfinals", "week": 15 },
+    { "name": "Semifinals", "week": 16 },
+    { "name": "Final", "week": 17, "scoring": "bestBall", "finalAfter": "2026-12-29T15:00:00Z" }
+  ],
+  "manualScores": {}
+}

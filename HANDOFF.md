@@ -463,6 +463,24 @@ dishonest; the flag says what is known and what is not.
 **The countdown is `aria-hidden` with a static sentence behind it.** A value
 announced every second is unusable with a screen reader.
 
+**The playoffs are hosted on the site, not ESPN's bracket.** "CPU Team 1"
+(team 9) is an ESPN-managed placeholder and the league ruled it ineligible, and
+nine real teams do not fit ESPN's 8-team bracket. `config/playoffs.json` +
+`scripts/lib/bracket.mjs`: seeds are the final regular-season standings minus
+`excluded`; seeds 8 and 9 play in Week 14, then quarterfinals Week 15 (1v8,
+4v5, 2v7, 3v6), semifinals Week 16, final and 3rd place Week 17. Each game is
+decided by the two teams' ESPN scores that week, whoever ESPN pairs them with
+(ESPN keeps all ten teams in a winners' or consolation game through Week 16).
+Ties go to the higher seed. ESPN's season ends at Week 16, so Week 17 has no
+lineups: `fetch.mjs` pulls every roster for that week into
+`data/raw/{season}/extra-weeks/17.json` and the build scores it as **best
+ball** (best legal lineup, IR excluded), final after `finalAfter`. That ESPN
+serves Week 17 player points for this league is **unverified**; if it does not,
+enter the scores in `manualScores` (they override anything and count as final).
+Standings and team records now cover the regular season only, so the
+consolation games do not reshuffle the seeds. The private ledger takes 1st–3rd
+from the bracket once decided.
+
 **A challenge week is scored only once it is final.** ESPN fills in matchup
 scores as games are played, and a week counts as `played` from its first
 kickoff. `buildChallenges()` therefore scores only `completedWeeks()` (the same

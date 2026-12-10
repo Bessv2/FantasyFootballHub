@@ -40,6 +40,15 @@ against an independent recount of the published box scores. A week's challenge
 is only scored once every matchup in it has a winner, so nobody is paid on
 Thursday night's partial scores; until then it shows as in progress.
 
+## Playoffs
+
+The league runs its own bracket (the **Playoffs** tab) instead of ESPN's: CPU
+Team 1 is ineligible, seeds 1–7 go straight in, seeds 8 and 9 meet in a Week 14
+play-in, then quarterfinals (Week 15), semifinals (Week 16) and the final plus a
+3rd-place game (Week 17). Games are decided on each team's ESPN score that week;
+ties go to the higher seed. ESPN's season ends at Week 16, so the Week 17 games
+are best ball. Settings and hand overrides live in `config/playoffs.json`.
+
 ## Live scoreboard
 
 `#live` shows every NFL game today: score, clock, down and distance, the network

@@ -20,7 +20,7 @@ import { pointsLineChart, pointDiffChart } from './charts.js';
  *     than advertising that something is being withheld.
  */
 
-const ALL_VIEWS = ['overview', 'live', 'standings', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
+const ALL_VIEWS = ['overview', 'live', 'standings', 'playoffs', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
 let VIEWS = ALL_VIEWS.filter((v) => v !== 'money' && v !== 'mock' && v !== 'board');
 
 const state = { hub: null, season: null, draft: null, money: null, teamDetail: null, draftPool: null, bigBoard: null, playerCards: null };
@@ -813,20 +813,22 @@ function renderStandings() {
   const rows = standings.map((t) => {
     const o = oddsById.get(t.teamId);
     return `
-      <tr class="${t.rank === league.playoffTeams ? 'playoff-cut' : ''}">
+      <tr class="${!state.hub.bracket && t.rank === league.playoffTeams ? 'playoff-cut' : ''}">
         <td class="num rank">${esc(t.rank)}</td>
         <th scope="row" class="row-team">${teamCell(t, t.managerName ?? '')}</th>
         <td class="num">${esc(t.wins)}-${esc(t.losses)}${t.ties ? `-${esc(t.ties)}` : ''}</td>
         <td class="num">${num(t.pointsFor, 1)}</td>
         ${odds ? `<td class="bar-cell">${o ? bar(o.makePlayoffsPct, 100, { digits: 0, suffix: '%' }) : '—'}</td>` : ''}
-        <td>${t.inPlayoffs ? '<span class="pill pill--good">In</span>' : '<span class="pill pill--neutral">Out</span>'}</td>
+        <td>${playoffPill(t)}</td>
       </tr>`;
   }).join('');
 
   parts.push(`
     <div class="table-scroll">
       <table>
-        <caption>Top ${esc(league.playoffTeams)} make the playoffs — the line marks the cut</caption>
+        <caption>${state.hub.bracket
+          ? 'Final regular-season standings. CPU Team 1 is not eligible: seeds 1–7 are in, 8 and 9 play in.'
+          : `Top ${esc(league.playoffTeams)} make the playoffs — the line marks the cut`}</caption>
         <thead>
           <tr>
             <th scope="col" class="num">#</th>
@@ -2450,6 +2452,73 @@ function renderMoney() {
   $('#money-body').innerHTML = parts.join('');
 }
 
+// --- Playoffs --------------------------------------------------------------
+
+/** Where a standings row stands in the league's own bracket. */
+function playoffPill(t) {
+  switch (t.playoffStatus) {
+    case 'bracket': return `<span class="pill pill--good">Seed ${esc(t.seed)}</span>`;
+    case 'playIn': return `<span class="pill pill--warn">Play-in (${esc(t.seed)})</span>`;
+    case 'ineligible': return '<span class="pill pill--neutral">Ineligible</span>';
+    case 'out': return '<span class="pill pill--neutral">Out</span>';
+    default:
+      return t.inPlayoffs ? '<span class="pill pill--good">In</span>' : '<span class="pill pill--neutral">Out</span>';
+  }
+}
+
+/** One bracket game: both teams, their scores, and who went through. */
+function bracketGame(g) {
+  const side = (team, score, isWinner) => team
+    ? `<div class="bgame__team${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
+         <span class="bgame__seed">${esc(team.seed)}</span>
+         ${teamCell(team, null, `#team/${team.teamId}`)}
+         <span class="bgame__score">${score === null ? '' : esc(num(score, 2))}</span>
+       </div>`
+    : `<div class="bgame__team is-tbd"><span class="bgame__seed"></span><span>To be decided</span><span class="bgame__score"></span></div>`;
+  const status = g.status === 'final'
+    ? `Final${g.tiebreak ? ' — tie, higher seed advances' : ''}`
+    : g.status === 'live' ? 'In progress' : `Week ${g.week}`;
+  return `<div class="bgame bgame--${esc(g.status)}">
+    <p class="bgame__label">${esc(g.label)} · Week ${esc(g.week)}</p>
+    ${side(g.a, g.scoreA, g.winner != null && g.winner === g.a?.teamId)}
+    ${side(g.b, g.scoreB, g.winner != null && g.winner === g.b?.teamId)}
+    <p class="bgame__status">${esc(status)}</p>
+  </div>`;
+}
+
+function renderPlayoffs() {
+  const b = state.hub?.bracket;
+  const body = $('#playoffs-body');
+  if (!b) {
+    body.innerHTML = emptyState('🏆', 'The bracket is set after Week 13', 'Seeds come from the final regular-season standings.');
+    return;
+  }
+  const games = (ids) => b.games.filter((g) => ids.includes(g.id)).map(bracketGame).join('');
+  const champ = b.places.first;
+  const roundWeek = (name) => b.format.rounds.find((r) => r.name === name);
+  const finalRound = b.format.rounds[b.format.rounds.length - 1];
+
+  body.innerHTML = `
+    ${champ ? `<section class="hero"><p class="hero__eyebrow">Champion</p><h2>🏆 ${esc(champ.teamName)}</h2>
+      <p class="hero__sub">Runner-up ${esc(b.places.second?.teamName ?? '—')} · Third ${esc(b.places.third?.teamName ?? '—')}</p></section>` : ''}
+    <h3>Play-in · Week ${esc(b.format.playInWeek)}</h3>
+    <div class="bracket-round">${games(['playin'])}</div>
+    <h3>Quarterfinals · Week ${esc(roundWeek('Quarterfinals')?.week ?? '')}</h3>
+    <div class="bracket-round">${games(['qf1', 'qf2', 'qf3', 'qf4'])}</div>
+    <h3>Semifinals · Week ${esc(roundWeek('Semifinals')?.week ?? '')}</h3>
+    <div class="bracket-round">${games(['sf1', 'sf2'])}</div>
+    <h3>Final and third place · Week ${esc(finalRound.week)}</h3>
+    <div class="bracket-round">${games(['final', 'third'])}</div>
+    ${fold('How the playoffs work', 'Seeding, the play-in, scoring and ties', `
+      <ul>
+        <li>Seeds are the final regular-season standings (record, then points). ${b.excluded.map((e) => `${esc(e.teamName)} is not eligible${e.reason ? ` (${esc(e.reason)})` : ''}.`).join(' ')}</li>
+        <li>Seeds 1–7 go straight into the bracket. Seeds 8 and 9 play in Week ${esc(b.format.playInWeek)}; the winner is the 8 seed and plays the 1 seed.</li>
+        <li>Every game is decided by each team's ESPN score that week. ESPN keeps every team in a matchup, but its own bracket is ignored here.</li>
+        <li>ESPN's season ends before Week ${esc(finalRound.week)}, so the final and third-place game are <strong>best ball</strong>: each team's best possible lineup from its roster's Week ${esc(finalRound.week)} points, injured reserve excluded. No lineup to set.</li>
+        <li>${esc(b.format.tiebreak)}</li>
+      </ul>`)}`;
+}
+
 // --- Weekly challenge ------------------------------------------------------
 
 /**
@@ -2759,6 +2828,7 @@ const RENDERERS = {
   trades: renderTrades,
   prizes: renderPrizes,
   challenges: renderChallenges,
+  playoffs: renderPlayoffs,
   money: renderMoney,
 };
 
@@ -2901,6 +2971,12 @@ async function boot() {
     state.money = ledger;
     state.playerCards = playerCards;
     syncMyTeamNav();
+
+    if (hub.bracket) {
+      VIEWS = [...VIEWS, 'playoffs'];
+      const navItem = document.querySelector('[data-nav="playoffs"]');
+      if (navItem) navItem.hidden = false;
+    }
 
     if (bigBoard?.available) {
       VIEWS = [...VIEWS, 'board'];
