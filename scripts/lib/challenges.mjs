@@ -482,6 +482,7 @@ export function computeChallenges({
   payouts = new Map(),
   deck = CHALLENGE_DECK,
   excludeTeams = [],
+  awards = {},
 }) {
   // Teams that can't win a challenge (the CPU placeholder). They still count
   // in the week's context, e.g. as someone's opponent; they just can't be paid.
@@ -516,6 +517,27 @@ export function computeChallenges({
     };
 
     if (sealed || !rows.length || !card) return base;
+
+    // A commissioner's ruling for a played week: name the winner outright and
+    // skip the scoring.
+    const award = awards[slot.week] ?? awards[String(slot.week)];
+    if (award) {
+      const stats = statsById.get(award.teamId);
+      return {
+        ...base,
+        commissionerAward: true,
+        winner: {
+          teamId: award.teamId,
+          teamName: stats?.teamName ?? `Team ${award.teamId}`,
+          managerName: stats?.managerName ?? null,
+          logo: stats?.logo ?? null,
+          value: null,
+          detail: award.detail ?? "Commissioner's call",
+          amount,
+        },
+        tiedWith: [],
+      };
+    }
 
     const ctx = { week: rows };
     const scored = rows

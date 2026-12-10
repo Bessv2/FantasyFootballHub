@@ -556,3 +556,21 @@ test('excluded teams cannot win a challenge; the best eligible team does', () =>
   const [w] = computeChallenges({ schedule, teamWeeks, weeksPlayed: 1, excludeTeams: [9] });
   assert.equal(w.winner.teamId, 2);
 });
+
+test('a commissioner award names the winner of a played week outright', () => {
+  const schedule = { weeks: [{ week: 1, challengeId: 'closestTo100' }] };
+  const teamWeeks = [
+    { week: 1, teamId: 3, score: 102.1, opponentScore: 110, won: false },
+    { week: 1, teamId: 2, score: 140, opponentScore: 100, won: true },
+  ];
+  const [w] = computeChallenges({
+    schedule,
+    teamWeeks,
+    weeksPlayed: 1,
+    payouts: new Map([[1, 15]]),
+    awards: { 1: { teamId: 3, detail: "Commissioner's call" } },
+  });
+  assert.equal(w.winner.teamId, 3);
+  assert.equal(w.winner.amount, 15);
+  assert.equal(w.noWinner, undefined);
+});
