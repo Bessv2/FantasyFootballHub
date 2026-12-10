@@ -2962,27 +2962,37 @@ function initTheme() {
 
 // --- New data --------------------------------------------------------------
 
-/** How often an open tab asks whether a newer build has been published. */
-const NEW_DATA_CHECK_MS = 10 * 60 * 1000;
+/** How often a visible tab asks whether a newer build has been published. */
+const NEW_DATA_CHECK_MS = 2 * 60 * 1000;
+
+/** Views where a reload would throw away something the visitor is doing. */
+const NO_AUTO_RELOAD = new Set(['mock', 'board']);
 
 /**
- * The data is rebuilt every 30 minutes during games, but a phone tab can stay open for
- * days. When the tab comes back into view (at most every NEW_DATA_CHECK_MS),
- * re-read hub.json's build time and offer a reload if it moved. Never reloads
- * by itself: that would throw away a mock draft in progress.
+ * On game days the data is republished every few minutes, and people leave the
+ * hub open to follow their matchup. While the tab is visible, re-read
+ * hub.json's build time every NEW_DATA_CHECK_MS (and whenever the tab comes
+ * back into view). When it has moved, reload in place so scores keep up, except
+ * on the mock draft and big board, where a reload would wipe work in progress;
+ * there, show the Reload button instead.
  */
 function watchForNewData(loadedAt) {
   let lastCheck = Date.now();
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < NEW_DATA_CHECK_MS) return;
+  const check = async () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < NEW_DATA_CHECK_MS - 1000) return;
     lastCheck = Date.now();
     try {
       const { generatedAt } = await loadJson('data/hub.json');
-      if (generatedAt && generatedAt !== loadedAt) $('#update-notice').hidden = false;
+      if (!generatedAt || generatedAt === loadedAt) return;
+      const view = (currentRoute ?? '').split('/')[0];
+      if (NO_AUTO_RELOAD.has(view)) $('#update-notice').hidden = false;
+      else location.reload();
     } catch {
-      // Offline or mid-deploy: try again next time the tab is shown.
+      // Offline or mid-deploy: try again on the next check.
     }
-  });
+  };
+  setInterval(check, NEW_DATA_CHECK_MS);
+  document.addEventListener('visibilitychange', check);
   $('#update-reload').addEventListener('click', () => location.reload());
 }
 
