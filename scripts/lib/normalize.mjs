@@ -504,6 +504,14 @@ export function normalizeSeason(raw) {
   const adviceWeek = raw.current?.adviceWeek ?? adviceWeekFor(status);
   const currentRosters = normalizeCurrentRosters(raw.current, playerIndex, adviceWeek);
   const freeAgents = normalizeFreeAgents(raw.freeAgents, adviceWeek);
+  // Rosters for weeks past ESPN's season (the league's Week 17 final), each
+  // player carrying his points for that week. No lineups exist for them.
+  const extraRosters = Object.fromEntries((raw.extraWeeks ?? []).map(({ week, data }) => [
+    week,
+    Object.fromEntries((data?.teams ?? []).map((t) => [
+      t.id, normalizeRosterEntries(t?.roster?.entries, week, playerIndex),
+    ])),
+  ]));
 
   const phase = detectPhase({ status, draft, weeks, teams });
 
@@ -550,6 +558,7 @@ export function normalizeSeason(raw) {
     trades,
     adviceWeek,
     currentRosters: Object.fromEntries(currentRosters),
+    extraRosters,
     freeAgents,
     playerCount: playerIndex.size,
   };

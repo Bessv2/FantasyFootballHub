@@ -690,6 +690,18 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
    by these treatments — the border alone is never the only signal. */
 .challenge--live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-wash); }
 .challenge--sealed { opacity: 0.6; border-style: dashed; }
+
+/* --- Playoff bracket ----------------------------------------------------- */
+.bracket-round { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-bottom: 1.5rem; }
+.bgame { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; background: var(--bg-sunken); }
+.bgame--live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-wash); }
+.bgame__label, .bgame__status { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.bgame__team { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0; }
+.bgame__team.is-winner { font-weight: 700; }
+.bgame__team.is-out { opacity: 0.55; }
+.bgame__team.is-tbd { color: var(--text-muted); font-style: italic; }
+.bgame__seed { font-size: 0.8rem; color: var(--text-muted); text-align: right; }
+.bgame__score { font-variant-numeric: tabular-nums; }
 .challenge--void { opacity: 0.78; }
 
 /* --- Draft board --------------------------------------------------------- */

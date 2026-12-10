@@ -151,7 +151,7 @@ export function challengePayoutStatus(resolvedWeeks = [], payoutsPaid = []) {
     }));
 }
 
-export function computeLedger(moneyConfig, season, standings, { challengeWeeks = [], challenges = [] } = {}) {
+export function computeLedger(moneyConfig, season, standings, { challengeWeeks = [], challenges = [], places = null } = {}) {
   const buyIn = Number(moneyConfig.buyIn) || 0;
   const currency = moneyConfig.currency ?? 'USD';
 
@@ -220,13 +220,16 @@ export function computeLedger(moneyConfig, season, standings, { challengeWeeks =
   const projected = payouts.map((slot) => {
     const placeIndex = placeOrder.indexOf(slot.id);
     if (placeIndex === -1) return { ...slot, teamId: null, teamName: null, projected: false };
-    const standing = standings?.[placeIndex];
+    // A place the league's playoff bracket has settled; until then, the
+    // standings order stands in as the projection.
+    const settled = places?.[slot.id] ?? null;
+    const standing = settled ?? standings?.[placeIndex];
     return {
       ...slot,
       teamId: standing?.teamId ?? null,
       teamName: standing?.teamName ?? null,
       managerName: standing?.managerName ?? null,
-      projected: true,
+      projected: !settled,
     };
   });
 

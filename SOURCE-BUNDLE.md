@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `511e348` (2026-10-28 10:23:57 +0000)
-- **Generated:** 2026-10-28T10:24:10.249Z
+- **Commit:** `99023e0` (2026-12-10 18:33:18 +0000)
+- **Generated:** 2026-12-10T18:33:47.113Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -810,7 +810,7 @@ export const TOUCHDOWN_STAT_IDS = [25, 43, 88, 101, 102, 103, 104];
 
 ### `scripts/lib/normalize.mjs`
 
-*598 lines*
+*607 lines*
 
 ```javascript
 /**
@@ -1319,6 +1319,14 @@ export function normalizeSeason(raw) {
   const adviceWeek = raw.current?.adviceWeek ?? adviceWeekFor(status);
   const currentRosters = normalizeCurrentRosters(raw.current, playerIndex, adviceWeek);
   const freeAgents = normalizeFreeAgents(raw.freeAgents, adviceWeek);
+  // Rosters for weeks past ESPN's season (the league's Week 17 final), each
+  // player carrying his points for that week. No lineups exist for them.
+  const extraRosters = Object.fromEntries((raw.extraWeeks ?? []).map(({ week, data }) => [
+    week,
+    Object.fromEntries((data?.teams ?? []).map((t) => [
+      t.id, normalizeRosterEntries(t?.roster?.entries, week, playerIndex),
+    ])),
+  ]));
 
   const phase = detectPhase({ status, draft, weeks, teams });
 
@@ -1365,6 +1373,7 @@ export function normalizeSeason(raw) {
     trades,
     adviceWeek,
     currentRosters: Object.fromEntries(currentRosters),
+    extraRosters,
     freeAgents,
     playerCount: playerIndex.size,
   };
@@ -4039,7 +4048,7 @@ export function normalizeNews(raw, { perPlayer = 3 } = {}) {
 
 ### `scripts/lib/money.mjs`
 
-*303 lines*
+*306 lines*
 
 ```javascript
 /**
@@ -4195,7 +4204,7 @@ export function challengePayoutStatus(resolvedWeeks = [], payoutsPaid = []) {
     }));
 }
 
-export function computeLedger(moneyConfig, season, standings, { challengeWeeks = [], challenges = [] } = {}) {
+export function computeLedger(moneyConfig, season, standings, { challengeWeeks = [], challenges = [], places = null } = {}) {
   const buyIn = Number(moneyConfig.buyIn) || 0;
   const currency = moneyConfig.currency ?? 'USD';
 
@@ -4264,13 +4273,16 @@ export function computeLedger(moneyConfig, season, standings, { challengeWeeks =
   const projected = payouts.map((slot) => {
     const placeIndex = placeOrder.indexOf(slot.id);
     if (placeIndex === -1) return { ...slot, teamId: null, teamName: null, projected: false };
-    const standing = standings?.[placeIndex];
+    // A place the league's playoff bracket has settled; until then, the
+    // standings order stands in as the projection.
+    const settled = places?.[slot.id] ?? null;
+    const standing = settled ?? standings?.[placeIndex];
     return {
       ...slot,
       teamId: standing?.teamId ?? null,
       teamName: standing?.teamName ?? null,
       managerName: standing?.managerName ?? null,
-      projected: true,
+      projected: !settled,
     };
   });
 
@@ -5903,7 +5915,7 @@ main().catch((error) => {
 
 ### `scripts/fetch.mjs`
 
-*374 lines*
+*395 lines*
 
 ```javascript
 /**
@@ -6146,6 +6158,27 @@ async function fetchSeason(client, season) {
   }
   await sleep(POLITE_DELAY_MS);
 
+  // ---- Weeks past ESPN's season (the league's own playoff bracket) --------
+  // config/playoffs.json can schedule a round after ESPN's final scoring
+  // period (the Week 17 final). ESPN has no matchups or lineups for it, so
+  // fetch every roster with that week's player points and let the build score
+  // it as best ball. Only once ESPN is on its last week, and fail-soft: the
+  // commissioner can always enter the score in manualScores instead.
+  const playoffs = await readJsonIfExists(path.join(ROOT, 'config', 'playoffs.json'));
+  const extraWeeks = playoffs?.enabled
+    ? (playoffs.rounds ?? []).map((r) => r.week).filter((w) => w > finalPeriod)
+    : [];
+  for (const week of latestPeriod >= finalPeriod ? extraWeeks : []) {
+    try {
+      const rosters = await client.getRostersForWeek(season, week);
+      await writeJson(path.join(dir, 'extra-weeks', `${week}.json`), rosters);
+      log(`  week ${week} rosters (league playoffs): ${rosters.teams?.length ?? 0} teams`);
+    } catch (error) {
+      log(`  week ${week} rosters (league playoffs): unavailable (${error.message})`);
+    }
+    await sleep(POLITE_DELAY_MS);
+  }
+
   // ---- Draft pool (for the mock draft) -----------------------------------
   // Ranked for THIS league's format. Josh Allen is SUPERFLEX #1 but PPR #36 —
   // a board built with the wrong rankType is one nobody here would draft from.
@@ -6283,7 +6316,7 @@ main().catch((error) => {
 
 ### `scripts/build.mjs`
 
-*714 lines*
+*794 lines*
 
 ```javascript
 /**
@@ -6323,6 +6356,7 @@ import { buildBigBoard } from './lib/bigboard.mjs';
 import { computePlayoffOdds } from './lib/odds.mjs';
 import { attributeTrades } from './lib/trades.mjs';
 import { buildRecaps, completedWeeks } from './lib/recap.mjs';
+import { computeBracket, bestBallScore } from './lib/bracket.mjs';
 import { buildHeadToHead, headToHeadFor, managerIdOf, publicManagerKey } from './lib/h2h.mjs';
 
 const ROOT = projectRoot();
@@ -6366,6 +6400,16 @@ async function loadSeasonRaw(season) {
     }
   }
 
+  // Weeks past ESPN's season, for the league's own playoff bracket.
+  const extraDir = path.join(dir, 'extra-weeks');
+  const extraWeeks = [];
+  if (existsSync(extraDir)) {
+    for (const file of (await readdir(extraDir)).filter((f) => f.endsWith('.json'))) {
+      const data = await readJson(path.join(extraDir, file));
+      if (data) extraWeeks.push({ week: parseInt(file, 10), data });
+    }
+  }
+
   return {
     league: await readJson(path.join(dir, 'league.json')),
     draft: await readJson(path.join(dir, 'draft.json')),
@@ -6378,10 +6422,11 @@ async function loadSeasonRaw(season) {
     news: await readJson(path.join(dir, 'news.json')),
     schedule: await readJson(path.join(dir, 'schedule.json')),
     weeks,
+    extraWeeks,
   };
 }
 
-function buildSeason(raw, moneyConfig) {
+function buildSeason(raw, moneyConfig, playoffsConfig = null) {
   const season = normalizeSeason(raw);
 
   // Fantasy team logos are URLs ESPN hands back, and ESPN lets a manager point
@@ -6391,8 +6436,14 @@ function buildSeason(raw, moneyConfig) {
   for (const team of season.teams) team.logo = sanitizeTeamLogo(team.logo);
 
   const teamWeeks = buildTeamWeeks(season);
-  const teamStats = computeTeamStats(season, teamWeeks);
+  // Records and standings are the regular season only. ESPN keeps every team
+  // in a winners' or consolation game through Week 16, and counting those
+  // would reshuffle the final standings the playoff seeds come from.
+  const regularWeeks = teamWeeks.filter((r) => r.week <= season.league.regularSeasonWeeks);
+  const teamStats = computeTeamStats(season, regularWeeks);
   const standings = computeStandings(teamStats, season);
+  const bracket = buildBracket(season, teamWeeks, standings, playoffsConfig);
+  markPlayoffStatus(standings, bracket);
   const power = computePowerRankings(teamStats, teamWeeks);
   const prizes = computePrizes(season, teamStats, teamWeeks);
   const weeklyHigh = computeWeeklyHighScores(teamWeeks, teamStats);
@@ -6414,9 +6465,10 @@ function buildSeason(raw, moneyConfig) {
   // The ledger needs the same week list the challenges were dealt for, so the
   // pot it splits and the pot the site pays out are the same pot.
   const ledger = moneyConfig.ledgerEnabled
-    ? computeLedger(moneyConfig, season, standings, {
+    ? computeLedger(moneyConfig, season, standings.filter((t) => t.playoffStatus !== 'ineligible'), {
         challengeWeeks: challenges.schedule.weeks.map((w) => w.week),
         challenges: challenges.weeks,
+        places: bracket?.places ?? null,
       })
     : null;
 
@@ -6428,8 +6480,49 @@ function buildSeason(raw, moneyConfig) {
   return {
     season, teamWeeks, teamStats, standings, power, prizes,
     weeklyHigh, positional, draft, ledger, teamDetail, challenges, playerCards,
-    playoffOdds, oddsMs, trades, recaps,
+    playoffOdds, oddsMs, trades, recaps, bracket,
   };
+}
+
+/**
+ * The league's own playoff bracket (config/playoffs.json), scored off ESPN's
+ * weekly team scores, or best ball for a week past ESPN's season.
+ */
+function buildBracket(season, teamWeeks, standings, config) {
+  if (!config?.enabled || season.status.weeksPlayed < season.league.regularSeasonWeeks) return null;
+  const settled = new Set(completedWeeks(season));
+  const rowOf = new Map(teamWeeks.map((r) => [`${r.week}:${r.teamId}`, r]));
+  const roundOf = new Map((config.rounds ?? []).map((r) => [r.week, r]));
+  const slots = season.league.startingSlots;
+  const now = Date.now();
+
+  const scoreOf = (week, teamId) => {
+    const extra = season.extraRosters?.[week];
+    if (week > season.status.finalScoringPeriod) {
+      const roster = extra?.[teamId];
+      if (!roster?.some((p) => p.points)) return null;
+      const finalAfter = Date.parse(roundOf.get(week)?.finalAfter ?? '');
+      return { score: bestBallScore(roster, slots), final: Number.isFinite(finalAfter) && now >= finalAfter };
+    }
+    const row = rowOf.get(`${week}:${teamId}`);
+    return row ? { score: row.score, final: settled.has(week) } : null;
+  };
+
+  const teamInfo = new Map(season.teams.map((t) => [t.id, { teamName: t.name, managerName: t.managerName, logo: t.logo }]));
+  return computeBracket({ config, standings, scoreOf, teamInfo });
+}
+
+/** Seed, play-in, out or ineligible on each standings row. */
+function markPlayoffStatus(standings, bracket) {
+  if (!bracket) return;
+  const seeds = new Map(bracket.seeds.map((s) => [s.teamId, s]));
+  const excluded = new Set(bracket.excluded.map((e) => e.teamId));
+  for (const t of standings) {
+    const s = seeds.get(t.teamId);
+    t.seed = s?.seed ?? null;
+    t.playoffStatus = excluded.has(t.teamId) ? 'ineligible' : s?.status ?? 'out';
+    t.inPlayoffs = t.playoffStatus === 'bracket' || t.playoffStatus === 'playIn';
+  }
 }
 
 /**
@@ -6688,7 +6781,23 @@ function playerObjectsFor(raw) {
 }
 
 /** Human-readable summary of what the league is currently doing. */
-function describePhase(season) {
+function describePhase(season, bracket = null) {
+  // The league's own bracket outlives ESPN's season (the Week 17 final), so
+  // once it exists it is the phase, whatever ESPN says.
+  if (bracket) {
+    const open = bracket.games.find((g) => g.status !== 'final' && g.a && g.b);
+    const champ = bracket.places.first;
+    if (champ) {
+      return { headline: 'Season complete', detail: `${champ.teamName} won the championship.`, nextMilestone: null };
+    }
+    const label = open ? (open.id === 'playin' ? 'Play-in' : open.label.split(':')[0].replace(/ \d$/, '')) : 'Playoffs';
+    return {
+      headline: `Playoffs: ${label}`,
+      detail: open ? `Week ${open.week}. See the Playoffs tab for the bracket.` : 'See the Playoffs tab for the bracket.',
+      nextMilestone: open ? `Week ${open.week}` : null,
+    };
+  }
+
   const { phase, teamsJoined, weeksPlayed } = season.status;
   const size = season.league.size;
   const draftDate = season.league.draftDate ? new Date(season.league.draftDate) : null;
@@ -6733,6 +6842,7 @@ async function main() {
   console.log(`\nBuilding from ${path.relative(ROOT, RAW)}\n`);
 
   const config = await readJson(path.join(ROOT, 'config', 'league.json'), {});
+  const playoffsConfig = await readJson(path.join(ROOT, 'config', 'playoffs.json'), null);
   // config/money.json holds real names and amounts, so it is gitignored and
   // the automated build never has it. That is a supported state: the public
   // settings in config/pot.json still deal the challenges; only the ledger goes.
@@ -6759,7 +6869,7 @@ async function main() {
       continue;
     }
     console.log(`  season ${year}: normalizing...`);
-    built.push({ year, raw, ...buildSeason(raw, moneyConfig) });
+    built.push({ year, raw, ...buildSeason(raw, moneyConfig, year === config.currentSeason ? playoffsConfig : null) });
   }
 
   if (!built.length) {
@@ -6769,7 +6879,7 @@ async function main() {
   }
 
   const current = built[built.length - 1];
-  const phase = describePhase(current.season);
+  const phase = describePhase(current.season, current.bracket);
 
   // ---- All-time head-to-head, by manager ---------------------------------
   // Matched on ESPN owner ids (SWIDs), which must never be published — so each
@@ -6811,6 +6921,9 @@ async function main() {
     weeklyHigh: current.weeklyHigh,
     positional: current.positional,
     challenges: current.challenges,
+    // The league's own bracket (config/playoffs.json); null until the regular
+    // season is over.
+    bracket: current.bracket,
     // null before Week 1 and after the regular season; see lib/odds.mjs.
     playoffOdds: current.playoffOdds,
     // Newest first, one per completed week.
@@ -8026,7 +8139,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 
 ### `docs/index.html`
 
-*197 lines*
+*209 lines*
 
 ```html
 <!doctype html>
@@ -8079,6 +8192,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
           <li data-nav="myteam" hidden><a href="#team" data-view="team">My Team</a></li>
           <li><a href="#live" data-view="live">Live</a></li>
           <li><a href="#standings" data-view="standings">Standings</a></li>
+          <li data-nav="playoffs" hidden><a href="#playoffs" data-view="playoffs">Playoffs</a></li>
           <li><a href="#teams" data-view="teams">Teams</a></li>
           <li><a href="#draft" data-view="draft">Draft</a></li>
           <li data-nav="board" hidden><a href="#board" data-view="board">Big Board</a></li>
@@ -8175,6 +8289,17 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
         <div id="trades-body"></div>
       </section>
 
+      <section class="view" id="view-playoffs" hidden aria-labelledby="h-playoffs">
+        <h2 id="h-playoffs">Playoffs</h2>
+        <p class="view__intro">
+          The league runs its own bracket here instead of ESPN's. CPU Team 1 is not eligible,
+          so the top seven go straight in and the next two meet in a play-in for the 8 seed.
+          Every game is decided by the two teams' ESPN scores that week, whoever ESPN pairs
+          them with.
+        </p>
+        <div id="playoffs-body"></div>
+      </section>
+
       <section class="view" id="view-challenges" hidden aria-labelledby="h-challenges">
         <h2 id="h-challenges">Weekly Challenges</h2>
         <p class="view__intro">
@@ -8229,7 +8354,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 
 ### `docs/assets/style.css`
 
-*948 lines*
+*960 lines*
 
 ```css
 /* ==========================================================================
@@ -8924,6 +9049,18 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
    by these treatments — the border alone is never the only signal. */
 .challenge--live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-wash); }
 .challenge--sealed { opacity: 0.6; border-style: dashed; }
+
+/* --- Playoff bracket ----------------------------------------------------- */
+.bracket-round { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-bottom: 1.5rem; }
+.bgame { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; background: var(--bg-sunken); }
+.bgame--live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-wash); }
+.bgame__label, .bgame__status { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.bgame__team { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0; }
+.bgame__team.is-winner { font-weight: 700; }
+.bgame__team.is-out { opacity: 0.55; }
+.bgame__team.is-tbd { color: var(--text-muted); font-style: italic; }
+.bgame__seed { font-size: 0.8rem; color: var(--text-muted); text-align: right; }
+.bgame__score { font-variant-numeric: tabular-nums; }
 .challenge--void { opacity: 0.78; }
 
 /* --- Draft board --------------------------------------------------------- */
@@ -9183,7 +9320,7 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
 
 ### `docs/assets/app.js`
 
-*2958 lines*
+*3034 lines*
 
 ```javascript
 import { createMockDraft, advanceToUser, makePick, gradeDraft, rosterNeeds } from './mock.js';
@@ -9208,7 +9345,7 @@ import { pointsLineChart, pointDiffChart } from './charts.js';
  *     than advertising that something is being withheld.
  */
 
-const ALL_VIEWS = ['overview', 'live', 'standings', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
+const ALL_VIEWS = ['overview', 'live', 'standings', 'playoffs', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
 let VIEWS = ALL_VIEWS.filter((v) => v !== 'money' && v !== 'mock' && v !== 'board');
 
 const state = { hub: null, season: null, draft: null, money: null, teamDetail: null, draftPool: null, bigBoard: null, playerCards: null };
@@ -10001,20 +10138,22 @@ function renderStandings() {
   const rows = standings.map((t) => {
     const o = oddsById.get(t.teamId);
     return `
-      <tr class="${t.rank === league.playoffTeams ? 'playoff-cut' : ''}">
+      <tr class="${!state.hub.bracket && t.rank === league.playoffTeams ? 'playoff-cut' : ''}">
         <td class="num rank">${esc(t.rank)}</td>
         <th scope="row" class="row-team">${teamCell(t, t.managerName ?? '')}</th>
         <td class="num">${esc(t.wins)}-${esc(t.losses)}${t.ties ? `-${esc(t.ties)}` : ''}</td>
         <td class="num">${num(t.pointsFor, 1)}</td>
         ${odds ? `<td class="bar-cell">${o ? bar(o.makePlayoffsPct, 100, { digits: 0, suffix: '%' }) : '—'}</td>` : ''}
-        <td>${t.inPlayoffs ? '<span class="pill pill--good">In</span>' : '<span class="pill pill--neutral">Out</span>'}</td>
+        <td>${playoffPill(t)}</td>
       </tr>`;
   }).join('');
 
   parts.push(`
     <div class="table-scroll">
       <table>
-        <caption>Top ${esc(league.playoffTeams)} make the playoffs — the line marks the cut</caption>
+        <caption>${state.hub.bracket
+          ? 'Final regular-season standings. CPU Team 1 is not eligible: seeds 1–7 are in, 8 and 9 play in.'
+          : `Top ${esc(league.playoffTeams)} make the playoffs — the line marks the cut`}</caption>
         <thead>
           <tr>
             <th scope="col" class="num">#</th>
@@ -11638,6 +11777,73 @@ function renderMoney() {
   $('#money-body').innerHTML = parts.join('');
 }
 
+// --- Playoffs --------------------------------------------------------------
+
+/** Where a standings row stands in the league's own bracket. */
+function playoffPill(t) {
+  switch (t.playoffStatus) {
+    case 'bracket': return `<span class="pill pill--good">Seed ${esc(t.seed)}</span>`;
+    case 'playIn': return `<span class="pill pill--warn">Play-in (${esc(t.seed)})</span>`;
+    case 'ineligible': return '<span class="pill pill--neutral">Ineligible</span>';
+    case 'out': return '<span class="pill pill--neutral">Out</span>';
+    default:
+      return t.inPlayoffs ? '<span class="pill pill--good">In</span>' : '<span class="pill pill--neutral">Out</span>';
+  }
+}
+
+/** One bracket game: both teams, their scores, and who went through. */
+function bracketGame(g) {
+  const side = (team, score, isWinner) => team
+    ? `<div class="bgame__team${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
+         <span class="bgame__seed">${esc(team.seed)}</span>
+         ${teamCell(team, null, `#team/${team.teamId}`)}
+         <span class="bgame__score">${score === null ? '' : esc(num(score, 2))}</span>
+       </div>`
+    : `<div class="bgame__team is-tbd"><span class="bgame__seed"></span><span>To be decided</span><span class="bgame__score"></span></div>`;
+  const status = g.status === 'final'
+    ? `Final${g.tiebreak ? ' — tie, higher seed advances' : ''}`
+    : g.status === 'live' ? 'In progress' : `Week ${g.week}`;
+  return `<div class="bgame bgame--${esc(g.status)}">
+    <p class="bgame__label">${esc(g.label)} · Week ${esc(g.week)}</p>
+    ${side(g.a, g.scoreA, g.winner != null && g.winner === g.a?.teamId)}
+    ${side(g.b, g.scoreB, g.winner != null && g.winner === g.b?.teamId)}
+    <p class="bgame__status">${esc(status)}</p>
+  </div>`;
+}
+
+function renderPlayoffs() {
+  const b = state.hub?.bracket;
+  const body = $('#playoffs-body');
+  if (!b) {
+    body.innerHTML = emptyState('🏆', 'The bracket is set after Week 13', 'Seeds come from the final regular-season standings.');
+    return;
+  }
+  const games = (ids) => b.games.filter((g) => ids.includes(g.id)).map(bracketGame).join('');
+  const champ = b.places.first;
+  const roundWeek = (name) => b.format.rounds.find((r) => r.name === name);
+  const finalRound = b.format.rounds[b.format.rounds.length - 1];
+
+  body.innerHTML = `
+    ${champ ? `<section class="hero"><p class="hero__eyebrow">Champion</p><h2>🏆 ${esc(champ.teamName)}</h2>
+      <p class="hero__sub">Runner-up ${esc(b.places.second?.teamName ?? '—')} · Third ${esc(b.places.third?.teamName ?? '—')}</p></section>` : ''}
+    <h3>Play-in · Week ${esc(b.format.playInWeek)}</h3>
+    <div class="bracket-round">${games(['playin'])}</div>
+    <h3>Quarterfinals · Week ${esc(roundWeek('Quarterfinals')?.week ?? '')}</h3>
+    <div class="bracket-round">${games(['qf1', 'qf2', 'qf3', 'qf4'])}</div>
+    <h3>Semifinals · Week ${esc(roundWeek('Semifinals')?.week ?? '')}</h3>
+    <div class="bracket-round">${games(['sf1', 'sf2'])}</div>
+    <h3>Final and third place · Week ${esc(finalRound.week)}</h3>
+    <div class="bracket-round">${games(['final', 'third'])}</div>
+    ${fold('How the playoffs work', 'Seeding, the play-in, scoring and ties', `
+      <ul>
+        <li>Seeds are the final regular-season standings (record, then points). ${b.excluded.map((e) => `${esc(e.teamName)} is not eligible${e.reason ? ` (${esc(e.reason)})` : ''}.`).join(' ')}</li>
+        <li>Seeds 1–7 go straight into the bracket. Seeds 8 and 9 play in Week ${esc(b.format.playInWeek)}; the winner is the 8 seed and plays the 1 seed.</li>
+        <li>Every game is decided by each team's ESPN score that week. ESPN keeps every team in a matchup, but its own bracket is ignored here.</li>
+        ${finalRound.scoring === 'bestBall' ? `<li>ESPN's season ends before Week ${esc(finalRound.week)}, so the final and third-place game are <strong>best ball</strong>: each team's best possible lineup from its roster's Week ${esc(finalRound.week)} points, injured reserve excluded. No lineup to set.</li>` : `<li>Set your lineup in ESPN as usual every week, through the Week ${esc(finalRound.week)} final.</li>`}
+        <li>${esc(b.format.tiebreak)}</li>
+      </ul>`)}`;
+}
+
 // --- Weekly challenge ------------------------------------------------------
 
 /**
@@ -11947,6 +12153,7 @@ const RENDERERS = {
   trades: renderTrades,
   prizes: renderPrizes,
   challenges: renderChallenges,
+  playoffs: renderPlayoffs,
   money: renderMoney,
 };
 
@@ -12089,6 +12296,12 @@ async function boot() {
     state.money = ledger;
     state.playerCards = playerCards;
     syncMyTeamNav();
+
+    if (hub.bracket) {
+      VIEWS = [...VIEWS, 'playoffs'];
+      const navItem = document.querySelector('[data-nav="playoffs"]');
+      if (navItem) navItem.hidden = false;
+    }
 
     if (bigBoard?.available) {
       VIEWS = [...VIEWS, 'board'];
@@ -15665,4 +15878,4 @@ jobs:
 
 ---
 
-*47 files, 15,322 lines.*
+*47 files, 15,535 lines.*

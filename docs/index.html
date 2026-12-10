@@ -48,6 +48,7 @@
           <li data-nav="myteam" hidden><a href="#team" data-view="team">My Team</a></li>
           <li><a href="#live" data-view="live">Live</a></li>
           <li><a href="#standings" data-view="standings">Standings</a></li>
+          <li data-nav="playoffs" hidden><a href="#playoffs" data-view="playoffs">Playoffs</a></li>
           <li><a href="#teams" data-view="teams">Teams</a></li>
           <li><a href="#draft" data-view="draft">Draft</a></li>
           <li data-nav="board" hidden><a href="#board" data-view="board">Big Board</a></li>
@@ -142,6 +143,17 @@
         <h2 id="h-trades">Trades &amp; Transactions</h2>
         <p class="view__intro">Every completed trade, plus waiver and free-agent activity.</p>
         <div id="trades-body"></div>
+      </section>
+
+      <section class="view" id="view-playoffs" hidden aria-labelledby="h-playoffs">
+        <h2 id="h-playoffs">Playoffs</h2>
+        <p class="view__intro">
+          The league runs its own bracket here instead of ESPN's. CPU Team 1 is not eligible,
+          so the top seven go straight in and the next two meet in a play-in for the 8 seed.
+          Every game is decided by the two teams' ESPN scores that week, whoever ESPN pairs
+          them with.
+        </p>
+        <div id="playoffs-body"></div>
       </section>
 
       <section class="view" id="view-challenges" hidden aria-labelledby="h-challenges">
