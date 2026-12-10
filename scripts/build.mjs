@@ -248,6 +248,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
     teamWeeks: teamWeeks.filter((r) => settled.has(r.week)),
     teamStats,
     weeksPlayed: Math.max(0, ...settled),
+    excludeTeams: config.excludeTeams ?? [],
     payouts: perWeek,
   });
 

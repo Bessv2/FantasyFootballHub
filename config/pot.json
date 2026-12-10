@@ -61,13 +61,16 @@
       "           removed from the deck before the remaining weeks are dealt,",
       "           so it can never also land on another week. Only ever add or",
       "           change an override for a week that has not been played yet —",
-      "           same rule as salt."
+      "           same rule as salt.",
+      "excludeTeams: team ids that can never win a challenge; the best",
+      "           eligible team wins instead. 9 is CPU Team 1."
     ],
     "enabled": true,
     "cadence": "weekly",
     "startWeek": 1,
     "salt": "",
     "payoutId": "challenges",
+    "excludeTeams": [9],
     "overrides": {
       "1": "highScore",
       "2": "receiverRoom",

@@ -546,3 +546,13 @@ describe('the league’s actual payout structure', () => {
     assert.ok(split.every((w) => w.amount === 15));
   });
 });
+
+test('excluded teams cannot win a challenge; the best eligible team does', () => {
+  const schedule = { weeks: [{ week: 1, challengeId: 'highScore' }] };
+  const teamWeeks = [
+    { week: 1, teamId: 9, score: 150, opponentScore: 100, won: true },
+    { week: 1, teamId: 2, score: 140, opponentScore: 100, won: true },
+  ];
+  const [w] = computeChallenges({ schedule, teamWeeks, weeksPlayed: 1, excludeTeams: [9] });
+  assert.equal(w.winner.teamId, 2);
+});

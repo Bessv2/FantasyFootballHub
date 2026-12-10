@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `9289176` (2026-12-10 23:08:09 +0000)
-- **Generated:** 2026-12-10T23:19:12.796Z
+- **Commit:** `3b9971f` (2026-12-10 23:26:40 +0000)
+- **Generated:** 2026-12-10T23:27:50.285Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -68,7 +68,7 @@ League identity, the public money rules, and templates. Real credentials (config
 
 ### `config/pot.json`
 
-*88 lines*
+*91 lines*
 
 ```json
 {
@@ -134,13 +134,16 @@ League identity, the public money rules, and templates. Real credentials (config
       "           removed from the deck before the remaining weeks are dealt,",
       "           so it can never also land on another week. Only ever add or",
       "           change an override for a week that has not been played yet —",
-      "           same rule as salt."
+      "           same rule as salt.",
+      "excludeTeams: team ids that can never win a challenge; the best",
+      "           eligible team wins instead. 9 is CPU Team 1."
     ],
     "enabled": true,
     "cadence": "weekly",
     "startWeek": 1,
     "salt": "",
     "payoutId": "challenges",
+    "excludeTeams": [9],
     "overrides": {
       "1": "highScore",
       "2": "receiverRoom",
@@ -2221,7 +2224,7 @@ export function computePositionalStats(teamWeeks, teamStats) {
 
 ### `scripts/lib/challenges.mjs`
 
-*598 lines*
+*603 lines*
 
 ```javascript
 /**
@@ -2707,7 +2710,11 @@ export function computeChallenges({
   revealAll = false,
   payouts = new Map(),
   deck = CHALLENGE_DECK,
+  excludeTeams = [],
 }) {
+  // Teams that can't win a challenge (the CPU placeholder). They still count
+  // in the week's context, e.g. as someone's opponent; they just can't be paid.
+  const excluded = new Set(excludeTeams);
   const cardById = new Map(deck.map((c) => [c.id, c]));
   const statsById = new Map(teamStats.map((t) => [t.teamId, t]));
 
@@ -2742,6 +2749,7 @@ export function computeChallenges({
     const ctx = { week: rows };
     const scored = rows
       .map((row) => ({ row, value: card.score(row, ctx) }))
+      .filter((entry) => !excluded.has(entry.row.teamId))
       .filter((entry) => entry.value !== null && entry.value !== undefined && !Number.isNaN(entry.value));
 
     if (!scored.length) {
@@ -6316,7 +6324,7 @@ main().catch((error) => {
 
 ### `scripts/build.mjs`
 
-*794 lines*
+*795 lines*
 
 ```javascript
 /**
@@ -6569,6 +6577,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
     teamWeeks: teamWeeks.filter((r) => settled.has(r.week)),
     teamStats,
     weeksPlayed: Math.max(0, ...settled),
+    excludeTeams: config.excludeTeams ?? [],
     payouts: perWeek,
   });
 
@@ -13795,7 +13804,7 @@ describe('challengePayoutStatus', () => {
 
 ### `tests/challenges.test.mjs`
 
-*549 lines*
+*559 lines*
 
 ```javascript
 /**
@@ -14345,6 +14354,16 @@ describe('the league’s actual payout structure', () => {
     const split = splitPot(challengePayout(payouts), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     assert.ok(split.every((w) => w.amount === 15));
   });
+});
+
+test('excluded teams cannot win a challenge; the best eligible team does', () => {
+  const schedule = { weeks: [{ week: 1, challengeId: 'highScore' }] };
+  const teamWeeks = [
+    { week: 1, teamId: 9, score: 150, opponentScore: 100, won: true },
+    { week: 1, teamId: 2, score: 140, opponentScore: 100, won: true },
+  ];
+  const [w] = computeChallenges({ schedule, teamWeeks, weeksPlayed: 1, excludeTeams: [9] });
+  assert.equal(w.winner.teamId, 2);
 });
 ```
 
@@ -15973,4 +15992,4 @@ jobs:
 
 ---
 
-*47 files, 15,630 lines.*
+*47 files, 15,649 lines.*
