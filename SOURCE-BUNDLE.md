@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `3b9971f` (2026-12-10 23:26:40 +0000)
-- **Generated:** 2026-12-10T23:27:50.285Z
+- **Commit:** `e543d14` (2026-12-10 23:30:44 +0000)
+- **Generated:** 2026-12-10T23:32:15.094Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -15772,7 +15772,7 @@ Daily GitHub Actions run: fetch, build, test, commit only on change.
 
 ### `.github/workflows/update.yml`
 
-*185 lines*
+*195 lines*
 
 ```yaml
 name: Update league data
@@ -15842,6 +15842,9 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
         with:
+          # The branch tip, not the commit the run was queued on: a run that
+          # waited behind another must build on top of what that one pushed.
+          ref: ${{ github.event.repository.default_branch }}
           # Enough history to see when the last Git-built update went out.
           fetch-depth: 50
 
@@ -15938,7 +15941,14 @@ jobs:
           else
             git commit -q -m "$MSG [automated]"
           fi
-          git push
+          if ! git push; then
+            # Another run pushed first (two runs overlapped). Its data is at
+            # most a minute older than ours and the next run follows within
+            # minutes, so stand down rather than fail the run.
+            echo "::notice::main moved during this run; leaving the publish to the next run."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Published: $MSG ($MODE)"
@@ -15992,4 +16002,4 @@ jobs:
 
 ---
 
-*47 files, 15,649 lines.*
+*47 files, 15,659 lines.*
