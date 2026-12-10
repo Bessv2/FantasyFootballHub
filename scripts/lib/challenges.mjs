@@ -481,7 +481,11 @@ export function computeChallenges({
   revealAll = false,
   payouts = new Map(),
   deck = CHALLENGE_DECK,
+  excludeTeams = [],
 }) {
+  // Teams that can't win a challenge (the CPU placeholder). They still count
+  // in the week's context, e.g. as someone's opponent; they just can't be paid.
+  const excluded = new Set(excludeTeams);
   const cardById = new Map(deck.map((c) => [c.id, c]));
   const statsById = new Map(teamStats.map((t) => [t.teamId, t]));
 
@@ -516,6 +520,7 @@ export function computeChallenges({
     const ctx = { week: rows };
     const scored = rows
       .map((row) => ({ row, value: card.score(row, ctx) }))
+      .filter((entry) => !excluded.has(entry.row.teamId))
       .filter((entry) => entry.value !== null && entry.value !== undefined && !Number.isNaN(entry.value));
 
     if (!scored.length) {
