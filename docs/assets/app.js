@@ -2932,32 +2932,27 @@ function onHashChange(isInitial = false) {
 
 // --- Theme -----------------------------------------------------------------
 
-function isLightNow() {
-  return (
-    document.documentElement.dataset.theme === 'light' ||
-    (!document.documentElement.dataset.theme &&
-      window.matchMedia('(prefers-color-scheme: light)').matches)
-  );
+const THEMES = ['dark', 'light', 'midnight'];
+
+/** The theme in effect: a saved choice, else whatever the OS prefers. */
+function currentTheme() {
+  const set = document.documentElement.dataset.theme;
+  if (THEMES.includes(set)) return set;
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
 function initTheme() {
-  const button = $('#theme-toggle');
-  const stored = localStorage.getItem('ffh-theme');
-  if (stored === 'light' || stored === 'dark') document.documentElement.dataset.theme = stored;
+  const select = $('#theme-select');
+  let stored = null;
+  try { stored = localStorage.getItem('ffh-theme'); } catch { /* private mode */ }
+  if (THEMES.includes(stored)) document.documentElement.dataset.theme = stored;
+  select.value = currentTheme();
 
-  const sync = () => {
-    const light = isLightNow();
-    button.textContent = light ? 'Dark theme' : 'Light theme';
-    button.setAttribute('aria-pressed', String(light));
-  };
-
-  button.addEventListener('click', () => {
-    const next = isLightNow() ? 'dark' : 'light';
+  select.addEventListener('change', () => {
+    const next = THEMES.includes(select.value) ? select.value : 'dark';
     document.documentElement.dataset.theme = next;
-    localStorage.setItem('ffh-theme', next);
-    sync();
+    try { localStorage.setItem('ffh-theme', next); } catch { /* private mode */ }
   });
-  sync();
 }
 
 // --- New data --------------------------------------------------------------

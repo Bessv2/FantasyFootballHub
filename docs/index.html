@@ -21,6 +21,9 @@
   <meta name="twitter:title" content="Roe League — Fantasy Football Hub">
   <meta name="twitter:description" content="Standings, playoff odds, trades, draft grades and weekly challenges for Roe League.">
   <meta name="twitter:image" content="https://fantasyfootballhub.pages.dev/assets/og.png">
+  <!-- Applies the saved theme before first paint (a separate file: the CSP
+       allows no inline script). -->
+  <script src="assets/theme-boot.js"></script>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 </head>
@@ -37,9 +40,14 @@
             <small id="league-sub">Loading league…</small>
           </span>
         </h1>
-        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-          Switch to light theme
-        </button>
+        <label class="theme-picker">
+          <span class="theme-picker__label">Theme</span>
+          <select id="theme-select" class="theme-toggle">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="midnight">Midnight</option>
+          </select>
+        </label>
       </div>
 
       <nav class="site-nav" aria-label="Sections">
