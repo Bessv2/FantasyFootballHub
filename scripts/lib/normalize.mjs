@@ -390,7 +390,7 @@ function normalizeTrades(rawActivity, playerIndex, teams) {
  * being advised on. Distinct from the weekly box-score rosters, which are
  * historical — this is who is on the team today.
  */
-function normalizeCurrentRosters(current, playerIndex, adviceWeek) {
+export function normalizeCurrentRosters(current, playerIndex, adviceWeek) {
   const out = new Map();
   for (const team of current?.teams ?? []) {
     const rawEntries = team?.roster?.entries ?? [];

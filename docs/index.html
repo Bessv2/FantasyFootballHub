@@ -54,6 +54,7 @@
         <ul>
           <li><a href="#overview" data-view="overview">Overview</a></li>
           <li data-nav="myteam" hidden><a href="#team" data-view="team">My Team</a></li>
+          <li><a href="#matchup" data-view="matchup">Matchup</a></li>
           <li><a href="#live" data-view="live">Live</a></li>
           <li><a href="#standings" data-view="standings">Standings</a></li>
           <li data-nav="playoffs" hidden><a href="#playoffs" data-view="playoffs">Playoffs</a></li>
@@ -84,6 +85,15 @@
       <section class="view" id="view-overview" hidden aria-labelledby="h-overview">
         <h2 id="h-overview">Overview</h2>
         <div id="overview-body"></div>
+      </section>
+
+      <section class="view" id="view-matchup" hidden aria-labelledby="h-matchup">
+        <h2 id="h-matchup">Matchup</h2>
+        <p class="view__intro">
+          Roster against roster, slot by slot, with the points each player has scored so far.
+          It keeps itself up to date while games are on.
+        </p>
+        <div id="matchup-body"></div>
       </section>
 
       <section class="view" id="view-live" hidden aria-labelledby="h-live">
