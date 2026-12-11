@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `6e5da49` (2026-12-10 23:32:15 +0000)
-- **Generated:** 2026-12-11T00:14:12.418Z
+- **Commit:** `6a45c8d` (2026-12-11 00:49:55 +0000)
+- **Generated:** 2026-12-11T03:16:55.969Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -8400,7 +8400,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 
 ### `docs/assets/style.css`
 
-*1087 lines*
+*1271 lines*
 
 ```css
 /* ==========================================================================
@@ -8502,6 +8502,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
     --good-dim: #ddf5e5;
     --bad: #b32020;
     --bad-dim: #fce4e4;
+    --rival: #c2185b;
     --warn: #8a5a00;
     --warn-dim: #fdf1d6;
 
@@ -8541,6 +8542,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
   --good-dim: #ddf5e5;
   --bad: #b32020;
   --bad-dim: #fce4e4;
+  --rival: #c2185b;
   --warn: #8a5a00;
   --warn-dim: #fdf1d6;
   --shadow: 0 1px 2px rgba(16, 23, 30, 0.06), 0 4px 16px rgba(16, 23, 30, 0.06);
@@ -9097,16 +9099,13 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
 .challenge--sealed { opacity: 0.6; border-style: dashed; }
 
 /* --- Playoff bracket ----------------------------------------------------- */
-.bracket-round { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-bottom: 1.5rem; }
-.bgame { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; background: var(--bg-sunken); }
-.bgame--live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-wash); }
-.bgame__label, .bgame__status { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
-.bgame__team { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0; }
-.bgame__team.is-winner { font-weight: 700; }
-.bgame__team.is-out { opacity: 0.55; }
-.bgame__team.is-tbd { color: var(--text-muted); font-style: italic; }
-.bgame__seed { font-size: 0.8rem; color: var(--text-muted); text-align: right; }
-.bgame__score { font-variant-numeric: tabular-nums; }
+.bracket-round { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); margin-bottom: 1.5rem; }
+.bgame { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; background: var(--bg-sunken); }
+.bgame--live { border-color: var(--rival); box-shadow: inset 3px 0 0 var(--rival); }
+.bgame__label {
+  display: flex; justify-content: space-between; gap: 0.5rem; margin: 0;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-dim);
+}
 .challenge--void { opacity: 0.78; }
 
 /* --- Draft board --------------------------------------------------------- */
@@ -9368,84 +9367,120 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
 .theme-picker__label { font-size: 0.8rem; color: var(--text-muted); }
 select.theme-toggle { padding-right: 0.6rem; }
 
+/* Midnight's fonts, served from this site (SIL Open Font License; the
+   licence texts sit next to the files). A browser only downloads a face when a
+   rule on the page uses it, so Dark and Light never fetch these. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/inter-latin-var.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/poppins-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Poppins"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("fonts/poppins-latin-700-normal.woff2") format("woff2");
+}
+
 /* ==========================================================================
    Midnight theme — modelled on the dark, card-first look of modern fantasy
-   apps: deep navy canvas, floating rounded cards with no hard rules, a mint
-   accent, pill-shaped tabs and buttons, heavy headings. Tokens first, so
-   everything already built on them follows; then a few shape overrides.
-   Contrast re-checked: --text 15.1:1, --text-muted 8.4:1, --text-dim 5.2:1 and
-   --accent 8.9:1 on --bg-raised; --accent-text on --accent 9.2:1.
+   apps: near-black navy canvas with soft blue light, floating rounded cards
+   with no hard rules, blue-grey secondary text, an electric cyan accent,
+   small-caps pill tabs and buttons, Inter for text and Poppins for headings.
+   Tokens first, so everything already built on them follows; then a few
+   shape overrides. Contrast on --bg-raised: --text 17.3:1, --text-muted 9.0:1,
+   --text-dim 5.8:1, --accent 11.3:1, --rival/--bad 6.4:1; --accent-text on
+   --accent 11.5:1.
    ========================================================================== */
 :root[data-theme="midnight"] {
   color-scheme: dark;
 
-  --bg: #10131f;
-  --bg-raised: #1a1f30;
-  --bg-sunken: #131726;
-  --bg-hover: #232a40;
-  --border: #272e45;
-  --border-strong: #3a4364;
+  --bg: #070b1c;
+  --bg-raised: #111933;
+  --bg-sunken: #0c1329;
+  --bg-hover: #1a2446;
+  --border: #1b2549;
+  --border-strong: #31427a;
 
-  --text: #f4f6fb;
-  --text-muted: #b2b9cf;
-  --text-dim: #8790ab;
+  --text: #ffffff;
+  --text-muted: #a5bddf;
+  --text-dim: #7d96c4;
 
-  --accent: #22d6b8;
-  --accent-bright: #5ce6cf;
-  --accent-text: #08201c;
-  --accent-wash: rgba(34, 214, 184, 0.13);
-  --accent-track: rgba(34, 214, 184, 0.16);
+  --accent: #1fe8e2;
+  --accent-bright: #7cf4ef;
+  --accent-text: #00183a;
+  --accent-wash: rgba(31, 232, 226, 0.12);
+  --accent-track: rgba(31, 232, 226, 0.16);
 
-  --good: #3ee08f;
-  --good-dim: #10301f;
-  --bad: #ff5c7c;
-  --bad-dim: #3a1622;
+  --good: #34e0a1;
+  --good-dim: #0d2c26;
+  --bad: #ff6b8b;
+  --bad-dim: #3a1426;
   --warn: #ffc35a;
   --warn-dim: #3a2c12;
+  --rival: #ff6b8b;
 
-  --radius: 16px;
-  --radius-sm: 10px;
+  --radius: 12px;
+  --radius-sm: 9px;
 
-  --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Poppins", "Inter", system-ui, sans-serif;
+
+  --shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 :root[data-theme="midnight"] body {
   background:
-    radial-gradient(1200px 500px at 50% -200px, rgba(34, 214, 184, 0.08), transparent 70%),
+    radial-gradient(900px 480px at 12% -140px, rgba(48, 96, 255, 0.2), transparent 70%),
+    radial-gradient(700px 420px at 100% -60px, rgba(31, 232, 226, 0.08), transparent 70%),
     var(--bg);
   background-attachment: fixed;
 }
 
 :root[data-theme="midnight"] h1,
-:root[data-theme="midnight"] h2 { font-weight: 800; letter-spacing: -0.02em; }
+:root[data-theme="midnight"] h2,
+:root[data-theme="midnight"] h3,
+:root[data-theme="midnight"] .stat__value,
+:root[data-theme="midnight"] .h2h__pts { font-family: var(--display); }
+:root[data-theme="midnight"] h1,
+:root[data-theme="midnight"] h2 { font-weight: 700; letter-spacing: -0.01em; }
+:root[data-theme="midnight"] h3 { font-weight: 600; }
 
 /* Header: a flat bar, logo mark in a mint-to-violet chip. */
 :root[data-theme="midnight"] .site-header {
-  background: rgba(16, 19, 31, 0.92);
+  background: rgba(7, 11, 28, 0.94);
   border-bottom-color: var(--border);
   padding-bottom: 0.7rem;
 }
 :root[data-theme="midnight"] .site-title__mark {
-  background: linear-gradient(135deg, #22d6b8, #7a6cff);
+  background: linear-gradient(135deg, #1fe8e2, #3d6bff);
   border-radius: 12px;
 }
 
 /* Tabs become pills. aria-current still carries the meaning; the filled pill
    and bold weight replace the underline as the visual cue. */
-:root[data-theme="midnight"] .site-nav ul { gap: 0.35rem; }
+:root[data-theme="midnight"] .site-nav ul { gap: 0.2rem; }
 :root[data-theme="midnight"] .site-nav a {
-  border-bottom: 0; border-radius: 999px;
-  padding: 0.45rem 0.95rem; font-weight: 650;
+  position: relative; border-bottom: 0; border-radius: 999px;
+  padding: 0.55rem 0.85rem 0.65rem; color: var(--text-dim);
+  font-family: var(--display); font-weight: 600; font-size: 0.8rem;
+  letter-spacing: 0.06em; text-transform: uppercase;
 }
-:root[data-theme="midnight"] .site-nav a:hover { background: var(--bg-hover); }
-:root[data-theme="midnight"] .site-nav a[aria-current="page"] {
-  background: var(--accent); color: var(--accent-text); font-weight: 750;
+:root[data-theme="midnight"] .site-nav a:hover { background: var(--bg-hover); color: var(--text); }
+:root[data-theme="midnight"] .site-nav a[aria-current="page"] { color: var(--accent); background: transparent; }
+:root[data-theme="midnight"] .site-nav a[aria-current="page"]::after {
+  content: ""; position: absolute; left: 50%; bottom: 0.2rem;
+  width: 18px; height: 3px; margin-left: -9px; border-radius: 3px; background: var(--accent);
 }
 
 /* Buttons and selects: pills. Pressed state is a filled mint pill. */
 :root[data-theme="midnight"] .theme-toggle {
-  border-radius: 999px; background: var(--bg-raised); font-weight: 600;
+  border-radius: 999px; border-color: transparent; background: var(--bg-hover);
+  font-family: var(--display); font-weight: 600; font-size: 0.75rem;
+  letter-spacing: 0.06em; text-transform: uppercase; padding: 0.5rem 0.95rem;
 }
+:root[data-theme="midnight"] .theme-toggle:hover { background: var(--border-strong); border-color: transparent; }
 :root[data-theme="midnight"] .theme-toggle[aria-pressed="true"] {
   background: var(--accent); border-color: var(--accent); color: var(--accent-text);
 }
@@ -9456,18 +9491,29 @@ select.theme-toggle { padding-right: 0.6rem; }
 :root[data-theme="midnight"] .stat,
 :root[data-theme="midnight"] .fold,
 :root[data-theme="midnight"] .table-scroll,
-:root[data-theme="midnight"] .hero {
-  border-color: var(--border);
+:root[data-theme="midnight"] .hero,
+:root[data-theme="midnight"] .bgame,
+:root[data-theme="midnight"] .pick {
+  border-color: transparent;
   box-shadow: var(--shadow);
 }
+:root[data-theme="midnight"] .bgame { background: var(--bg-raised); }
+:root[data-theme="midnight"] .bgame--live { box-shadow: inset 3px 0 0 var(--rival), var(--shadow); }
 :root[data-theme="midnight"] .hero {
   background:
-    linear-gradient(120deg, rgba(34, 214, 184, 0.16), rgba(122, 108, 255, 0.12) 55%, transparent 85%),
+    linear-gradient(120deg, rgba(31, 232, 226, 0.14), rgba(61, 107, 255, 0.16) 55%, transparent 85%),
     var(--bg-raised);
 }
 :root[data-theme="midnight"] .hero__eyebrow,
 :root[data-theme="midnight"] .stat__label,
-:root[data-theme="midnight"] thead th { letter-spacing: 0.08em; font-weight: 700; }
+:root[data-theme="midnight"] thead th,
+:root[data-theme="midnight"] .section-title {
+  letter-spacing: 0.08em; font-weight: 700; text-transform: uppercase;
+}
+:root[data-theme="midnight"] .hero__eyebrow,
+:root[data-theme="midnight"] .stat__label,
+:root[data-theme="midnight"] thead th { font-size: 0.72rem; }
+:root[data-theme="midnight"] .section-title { font-size: 0.8rem; color: var(--text-muted); }
 :root[data-theme="midnight"] .stat__value { font-weight: 800; }
 
 /* Tables read like list rows: header blends into the card, rows separate by
@@ -9481,19 +9527,157 @@ select.theme-toggle { padding-right: 0.6rem; }
 :root[data-theme="midnight"] .bar-track { height: 6px; border-radius: 999px; }
 :root[data-theme="midnight"] .bar-fill { border-radius: 999px; }
 
-:root[data-theme="midnight"] .pill { font-weight: 750; padding: 0.12rem 0.6rem; }
+:root[data-theme="midnight"] .pill {
+  font-weight: 800; font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase;
+  padding: 0.18rem 0.6rem; border-color: transparent;
+}
+:root[data-theme="midnight"] tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 :root[data-theme="midnight"] .countdown li { border-color: transparent; }
 
 @media (prefers-contrast: more) {
-  :root[data-theme="midnight"] { --border: #59628a; --text-muted: #d6dbea; --text-dim: #b2b9cf; }
+  :root[data-theme="midnight"] { --border: #4a5d99; --text-muted: #d2e0f2; --text-dim: #b0c4e4; }
   :root[data-theme="midnight"] th,
   :root[data-theme="midnight"] td { border-bottom-color: var(--border); }
 }
+
+/* ==========================================================================
+   Position colours — one hue per position across every page and theme.
+   Chips are filled with dark ink on top, so they read on light and dark
+   backgrounds alike (ink on the dimmest fill, bench grey, is 6.7:1).
+   ========================================================================== */
+:root {
+  --pos-qb: #ff6b93;
+  --pos-rb: #34e0a1;
+  --pos-wr: #52c3ff;
+  --pos-te: #ffaa4c;
+  --pos-k: #bd8cff;
+  --pos-def: #d49a7c;
+  --pos-flex: #9fb3d6;
+  --pos-bench: #8e9ab3;
+  --pos-ink: #0a1022;
+  --rival: #ff6b8b;
+}
+.pos--qb { --pos: var(--pos-qb); }
+.pos--rb { --pos: var(--pos-rb); }
+.pos--wr { --pos: var(--pos-wr); }
+.pos--te { --pos: var(--pos-te); }
+.pos--k { --pos: var(--pos-k); }
+.pos--def { --pos: var(--pos-def); }
+.pos--flex { --pos: var(--pos-flex); --pos-fill: linear-gradient(135deg, var(--pos-rb), var(--pos-wr) 55%, var(--pos-te)); }
+.pos--sflex { --pos: var(--pos-qb); --pos-fill: linear-gradient(135deg, var(--pos-qb), var(--pos-wr)); }
+.pos--bench, .pos--other { --pos: var(--pos-bench); }
+.pos--ir { --pos: var(--bad); }
+
+.pos-chip {
+  display: inline-block; min-width: 2.3em; padding: 0.12rem 0.42rem;
+  border-radius: 6px; background: var(--pos-fill, var(--pos, var(--pos-bench)));
+  color: var(--pos-ink); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
+  line-height: 1.35; text-align: center; white-space: nowrap; vertical-align: 0.08em;
+}
+.pos-dot {
+  display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em;
+  border-radius: 50%; background: var(--pos); vertical-align: 0.08em;
+}
+.ros-slot[class*="pos--"] {
+  background: var(--pos-fill, var(--pos)); border-color: transparent;
+  color: var(--pos-ink); border-radius: 8px; font-weight: 800;
+}
+.ros-slot.pos--bench { background: var(--bg-sunken); border-color: var(--border); color: var(--text-muted); }
+.ros-slot.pos--ir { background: var(--bad-dim); border-color: var(--bad); color: var(--bad); }
+/* :root lifts this above Midnight's "no visible borders" card rule. */
+:root .pick[class*="pos--"] { border-left: 4px solid var(--pos); }
+
+/* LIVE marker: a pink dot and small capitals. */
+.live-tag {
+  color: var(--rival); font-weight: 800; font-size: 0.72rem;
+  letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+}
+.live-tag::before {
+  content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.35em;
+  border-radius: 50%; background: currentColor; vertical-align: 0.1em;
+}
+
+/* --- Head-to-head matchup (bracket games, team page) --------------------- */
+.h2h {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; gap: 0.5rem; margin-top: 0.6rem;
+}
+.h2h__side { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+.h2h__side--b { align-items: flex-end; text-align: right; }
+.h2h__who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.h2h__side--b .h2h__who { flex-direction: row-reverse; }
+.h2h__name { min-width: 0; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.h2h__name a { color: var(--text); text-decoration: none; }
+.h2h__name a:hover { text-decoration: underline; }
+.h2h__name small,
+.h2h__score small { display: block; font-size: 0.74rem; font-weight: 500; color: var(--text-dim); }
+.h2h__name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h2h__pts { font-size: 1.65rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.h2h__pts--proj { color: var(--text-muted); }
+.h2h__side.is-winner .h2h__pts { color: var(--good); }
+.h2h__side.is-out { opacity: 0.55; }
+.h2h__side.is-tbd { color: var(--text-muted); font-style: italic; }
+.h2h__vs {
+  font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-dim);
+}
+.h2h__odds {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem;
+  margin-top: 0.8rem; font-size: 0.8rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.h2h__bar { height: 6px; border-radius: 999px; background: var(--rival); overflow: hidden; }
+.h2h__bar span { display: block; height: 100%; background: var(--accent); }
+.h2h__pct--a { color: var(--accent); }
+.h2h__pct--b { color: var(--rival); }
+.h2h__note { margin: 0.3rem 0 0; font-size: 0.72rem; color: var(--text-dim); text-align: center; }
+/* Narrow cards (phones, and the bracket grid's columns) stack the two teams as
+   rows, scores on the right, instead of squeezing them face to face. */
+.bgame { container-type: inline-size; }
+@container (max-width: 460px) {
+  .h2h { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+  .h2h__vs { display: none; }
+  .h2h__side,
+  .h2h__side--b { flex-direction: row; align-items: center; justify-content: space-between; text-align: left; gap: 0.75rem; }
+  .h2h__side--b .h2h__who { flex-direction: row; }
+  .h2h__score { flex-shrink: 0; text-align: right; }
+  .h2h__pts { font-size: 1.4rem; }
+}
+.matchup-hero { margin-bottom: 1.25rem; }
+.matchup-hero .bgame { padding: 1rem 1.15rem; background: var(--bg-raised); }
+.matchup-hero .h2h__pts { font-size: 2rem; }
+
+/* --- Live tab: NFL game card --------------------------------------------- */
+.gcard {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 36%);
+  gap: 0 0.9rem; align-items: stretch;
+}
+.gcard__teams { display: grid; gap: 0.6rem; align-content: center; }
+.gcard__row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 0.5rem; }
+.gcard__logo { width: 24px; height: 24px; object-fit: contain; }
+.gcard__name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard__rec { color: var(--text-dim); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.gcard__score { min-width: 1.6em; text-align: right; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gcard__row.is-winner .gcard__name,
+.gcard__row.is-winner .gcard__score { font-weight: 800; }
+.gcard__status {
+  display: flex; flex-direction: column; justify-content: center; gap: 0.3rem;
+  padding-left: 0.9rem; border-left: 1px solid var(--border);
+  font-size: 0.78rem; color: var(--text-muted);
+}
+.gcard__status p { margin: 0; }
+.gcard__state { font-weight: 700; color: var(--text); }
+.gcard__net { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+.gcard__mine, .gcard__link { grid-column: 1 / -1; margin: 0.7rem 0 0; }
+.gcard__mine {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem;
+  padding-top: 0.6rem; border-top: 1px solid var(--border);
+}
+:root .card.gcard.is-live { box-shadow: inset 3px 0 0 var(--rival), var(--shadow); }
 ```
 
 ### `docs/assets/app.js`
 
-*3086 lines*
+*3143 lines*
 
 ```javascript
 import { createMockDraft, advanceToUser, makePick, gradeDraft, rosterNeeds } from './mock.js';
@@ -10482,6 +10666,21 @@ const POS_ORDER = { QB: 0, RB: 1, WR: 2, TE: 3, 'D/ST': 4, K: 5 };
 /** ESPN labels the OP slot "SFLEX" in a superflex league. */
 const slotLabel = (slot) => (slot === 'OP' ? 'SFLEX' : slot);
 
+/**
+ * Position colour key. One colour per position, used for the chips, dots and
+ * draft-board edges, so a QB reads as a QB at a glance on every page.
+ */
+const POS_KEY = {
+  QB: 'qb', RB: 'rb', WR: 'wr', TE: 'te', K: 'k', 'D/ST': 'def', DST: 'def', DEF: 'def',
+  FLEX: 'flex', 'RB/WR': 'flex', 'WR/TE': 'flex', 'RB/WR/TE': 'flex', OP: 'sflex', SFLEX: 'sflex',
+  BE: 'bench', IR: 'ir',
+};
+const posKey = (pos) => POS_KEY[String(pos ?? '').toUpperCase()] ?? 'other';
+/** A filled position chip: "QB", or "RB12" with a rank. */
+const posChip = (pos, label = pos) => (pos ? `<span class="pos-chip pos--${posKey(pos)}">${esc(label)}</span>` : '');
+/** A small coloured dot before inline position text. */
+const posDot = (pos) => (pos ? `<span class="pos-dot pos--${posKey(pos)}" aria-hidden="true"></span>` : '');
+
 const OUT_STATUSES = new Set(['OUT', 'INJURY_RESERVE', 'SUSPENSION', 'IR']);
 const isHurt = (p) => p.injuryStatus && p.injuryStatus !== 'ACTIVE' && p.injuryStatus !== 'NORMAL';
 const INJURY_TAG = { QUESTIONABLE: 'Q', DOUBTFUL: 'D', OUT: 'O', INJURY_RESERVE: 'IR', SUSPENSION: 'SSPD' };
@@ -10587,7 +10786,7 @@ function startSitCalls(team) {
  * The first thing on a team page: chance of winning and the moves to make, in
  * one short card. Each player's own call sits on his roster row below.
  */
-function renderThisWeek(team, { moves, swapFor }) {
+function renderThisWeek(team, { moves, swapFor, playoffGame = null }) {
   const sim = team.lineupSim?.available ? team.lineupSim : null;
   const advice = team.lineupAdvice?.available ? team.lineupAdvice : null;
   if (!sim && !advice) return '';
@@ -10595,7 +10794,10 @@ function renderThisWeek(team, { moves, swapFor }) {
   const pct = (p) => `${num(p, 0)}%`;
   const rec = sim?.recommended;
 
-  const headline = sim?.opponent && rec?.winPct !== null
+  // In the playoffs ESPN's pairing isn't the real game (the bracket card above
+  // is), so its opponent and win chance stay out of this card.
+  const espnOpponent = !playoffGame && sim?.opponentName;
+  const headline = espnOpponent && sim?.opponent && rec?.winPct !== null
     ? `<p class="this-week__odds"><span class="this-week__big">${pct(rec.winPct)}</span> to win</p>
        <p class="stat__note">Projected: you ${num(rec.mean, 0)}, ${esc(sim.opponentName ?? 'them')} ${num(sim.opponent.mean, 0)}</p>`
     : rec
@@ -10633,7 +10835,7 @@ function renderThisWeek(team, { moves, swapFor }) {
     : '';
 
   return `<div class="card this-week">
-    <h3>Week ${esc(week)}${sim?.opponentName ? ` vs ${esc(sim.opponentName)}` : ''}</h3>
+    <h3>Week ${esc(week)}${espnOpponent ? ` vs ${esc(sim.opponentName)}` : ' lineup'}</h3>
     ${headline}
     ${action}
     ${extra}
@@ -10661,14 +10863,14 @@ function rosterRow(p, call) {
   const slot = slotLabel(p.slot);
 
   return `<li class="ros-row${p.started ? ' is-starter' : ''}">
-    <span class="ros-slot${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
+    <span class="ros-slot pos--${posKey(p.slot)}${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
     <span class="ros-face">
       ${avatar(playerImage(p), p.name, { variant: p.position === 'D/ST' ? 'team' : 'player', size: 44 })}
       ${tag ? `<span class="ros-tag">${esc(tag)}</span>` : ''}
     </span>
     <span class="ros-info">
       <span class="ros-name">${playerNameHtml(p, shortName(p.name))}
-        <small>${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : '')} ${esc(p.position)}</small></span>
+        <small>${posDot(p.position)}${esc(p.position)} · ${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : 'FA')}</small></span>
       ${pctLine ? `<span class="ros-meta">${pctLine}</span>` : ''}
       <span class="ros-game" data-pro-team="${esc(p.proTeam ?? '')}"></span>
       ${call ? `<span class="ros-call ros-call--${esc(call.tone)}"><strong>${esc(call.label)}</strong> ${esc(call.text)}</span>` : ''}
@@ -10804,7 +11006,12 @@ function renderTeam(teamId) {
 
   // --- This week: the answer first, then the roster the way ESPN shows it --
   const startSit = startSitCalls(team);
-  const thisWeek = renderThisWeek(team, startSit);
+  const playoffGame = currentBracketGame(team.teamId);
+  if (playoffGame) {
+    parts.push(`<h3 class="section-title">This week's playoff game</h3>
+      <div class="matchup-hero">${bracketGame(playoffGame)}</div>`);
+  }
+  const thisWeek = renderThisWeek(team, { ...startSit, playoffGame });
   if (thisWeek) parts.push(thisWeek);
   if (team.roster.length) parts.push(renderRosterList(team, startSit.calls));
 
@@ -11125,7 +11332,7 @@ function renderBoard() {
                     }`
                   )}
                 </th>
-                <td>${esc(p.position)}${p.positionRank === null ? '' : esc(p.positionRank)}</td>
+                <td>${posChip(p.position, `${p.position}${p.positionRank === null ? '' : p.positionRank}`)}</td>
                 <td class="num">${p.tier === null ? '—' : esc(p.tier)}</td>
                 <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                 <td class="num">${p.lastSeason === null ? '—' : num(p.lastSeason, 0)}</td>
@@ -11248,7 +11455,7 @@ function renderMock() {
                 .map(
                   (p) => `<tr>
                     <th scope="row" class="row-team">${esc(p.name)}<small>${esc(p.proTeam)}</small></th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${esc(p.rank)}</td>
                     <td class="num">${esc(p.pprRank)}</td>
                     <td class="num">${deltaPill(p.pprRank - p.rank, 0)}</td>
@@ -11390,7 +11597,7 @@ function renderMock() {
                   (p) => `<tr>
                     <td class="num rank">${esc(p.rank)}</td>
                     <th scope="row" class="row-team">${playerCell(p, p.proTeam)}</th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                     <td class="num">${p.adp === null ? '—' : num(p.adp, 1)}</td>
                     <td>${
@@ -11424,7 +11631,7 @@ function renderMock() {
             you.roster.length
               ? `<ul style="margin:0;padding-left:1.1rem">
                   ${you.roster
-                    .map((p) => `<li>${esc(p.position)} — ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
+                    .map((p) => `<li>${posChip(p.position)} ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
                     .join('')}
                 </ul>`
               : '<p class="stat__note">Nothing yet.</p>'
@@ -11567,7 +11774,7 @@ function renderDraft() {
         <ol class="draft-picks">
           ${round.picks
             .map(
-              (p) => `<li class="pick">
+              (p) => `<li class="pick pos--${posKey(p.position)}">
                 <span class="pick__num">${esc(p.overall)}.</span>
                 ${avatar(
                   playerImage({ playerId: p.playerId, position: p.position, proTeam: p.proTeam }),
@@ -11584,7 +11791,7 @@ function renderDraft() {
                          aria-describedby="player-card" aria-expanded="false">${esc(p.playerName)}</button>`
                     : esc(p.playerName)
                 }</span>
-                <span class="pick__meta">${esc(p.position)} · ${esc(p.proTeam)}</span><br>
+                <span class="pick__meta">${posChip(p.position)} ${esc(p.proTeam)}</span><br>
                 <span class="pick__meta">${esc(p.teamName)}</span>
                 ${draft.hasResults ? `<br>${deltaPill(p.valueDelta, 0)}` : ''}
               </li>`
@@ -11966,23 +12173,85 @@ function playoffPill(t) {
   }
 }
 
-/** One bracket game: both teams, their scores, and who went through. */
+/** Standard normal CDF (Abramowitz–Stegun 7.1.26), good to ~1e-7. */
+function normCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+/**
+ * A team's projected score for `week` from the lineup simulation: the lineup
+ * it actually has set, with the spread read off its 10th–90th percentiles.
+ * Null outside the simulated week.
+ */
+function weekProjection(teamId, week) {
+  const sim = state.teamDetail?.teams?.find((t) => t.teamId === teamId)?.lineupSim;
+  if (!sim?.available || sim.week !== week) return null;
+  const line = sim.currentLineup ?? sim.recommended;
+  if (line?.mean === null || line?.mean === undefined) return null;
+  const sd = line.p10 !== null && line.p90 !== null ? (line.p90 - line.p10) / 2.5631 : null;
+  return { mean: line.mean, sd };
+}
+
+/** This week's bracket game for a team, if it has one. */
+function currentBracketGame(teamId) {
+  const b = state.hub?.bracket;
+  const week = state.teamDetail?.adviceWeek;
+  if (!b || !week) return null;
+  return b.games.find((g) => g.week === week && (g.a?.teamId === teamId || g.b?.teamId === teamId)) ?? null;
+}
+
+/**
+ * One bracket game, face to face: each team's logo, name and score, with the
+ * projection underneath, and before kickoff a win-chance bar built from the
+ * two projected score distributions.
+ */
 function bracketGame(g) {
-  const side = (team, score, isWinner) => team
-    ? `<div class="bgame__team${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
-         <span class="bgame__seed">${esc(team.seed)}</span>
-         ${teamCell(team, null, `#team/${team.teamId}`)}
-         <span class="bgame__score">${score === null ? '' : esc(num(score, 2))}</span>
-       </div>`
-    : `<div class="bgame__team is-tbd"><span class="bgame__seed"></span><span>To be decided</span><span class="bgame__score"></span></div>`;
+  const projA = g.a && g.status !== 'final' ? weekProjection(g.a.teamId, g.week) : null;
+  const projB = g.b && g.status !== 'final' ? weekProjection(g.b.teamId, g.week) : null;
+  const pA = g.status === 'pending' && projA?.sd && projB?.sd
+    ? normCdf((projA.mean - projB.mean) / Math.hypot(projA.sd, projB.sd))
+    : null;
+  const has = (v) => v !== null && v !== undefined;
+
+  const side = (team, score, proj, isWinner, end) => {
+    if (!team) return `<div class="h2h__side h2h__side--${end} is-tbd"><span class="h2h__name">To be decided</span></div>`;
+    const big = has(score)
+      ? `<span class="h2h__pts">${esc(num(score, 2))}</span>`
+      : proj ? `<span class="h2h__pts h2h__pts--proj">${esc(num(proj.mean, 1))}</span>` : '';
+    const small = has(score) ? (proj ? `${num(proj.mean, 1)} proj` : '') : proj ? 'projected' : '';
+    return `<div class="h2h__side h2h__side--${end}${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
+      <div class="h2h__who">
+        ${avatar(team.logo, team.teamName, { variant: 'team', size: 40 })}
+        <span class="h2h__name"><a href="#team/${esc(team.teamId)}">${esc(team.teamName)}</a>
+          <small>Seed ${esc(team.seed)}${team.managerName ? ` · ${esc(team.managerName)}` : ''}</small></span>
+      </div>
+      <div class="h2h__score">${big}<small>${esc(small)}</small></div>
+    </div>`;
+  };
+
   const status = g.status === 'final'
-    ? `Final${g.tiebreak ? ' — tie, higher seed advances' : ''}`
-    : g.status === 'live' ? 'In progress' : `Week ${g.week}`;
+    ? `Final${g.tiebreak ? ' · tie, higher seed advances' : ''}`
+    : g.status === 'live' ? '<span class="live-tag">Live</span>' : `Week ${esc(g.week)}`;
+  const pct = (p) => `${Math.round(p * 100)}%`;
+  const odds = pA === null ? '' : `
+    <div class="h2h__odds" role="img" aria-label="Win chance: ${esc(g.a.teamName)} ${pct(pA)}, ${esc(g.b.teamName)} ${pct(1 - pA)}">
+      <span class="h2h__pct h2h__pct--a">${pct(pA)}</span>
+      <span class="h2h__bar"><span style="width:${(pA * 100).toFixed(1)}%"></span></span>
+      <span class="h2h__pct h2h__pct--b">${pct(1 - pA)}</span>
+    </div>
+    <p class="h2h__note">Win chance from each team's projected lineup</p>`;
+
   return `<div class="bgame bgame--${esc(g.status)}">
-    <p class="bgame__label">${esc(g.label)} · Week ${esc(g.week)}</p>
-    ${side(g.a, g.scoreA, g.winner != null && g.winner === g.a?.teamId)}
-    ${side(g.b, g.scoreB, g.winner != null && g.winner === g.b?.teamId)}
-    <p class="bgame__status">${esc(status)}</p>
+    <p class="bgame__label"><span>${esc(g.label)} · Week ${esc(g.week)}</span><span>${status}</span></p>
+    <div class="h2h">
+      ${side(g.a, g.scoreA, projA, g.winner != null && g.winner === g.a?.teamId, 'a')}
+      <span class="h2h__vs" aria-hidden="true">vs</span>
+      ${side(g.b, g.scoreB, projB, g.winner != null && g.winner === g.b?.teamId, 'b')}
+    </div>
+    ${odds}
   </div>`;
 }
 
@@ -12211,69 +12480,41 @@ function stopLivePolling() {
 }
 
 function gameCard(game) {
-  const scoreLine = (side, isWinner) => `
-    <div style="display:flex;align-items:center;gap:0.5rem;justify-content:space-between">
-      <span style="display:flex;align-items:center;gap:0.45rem;min-width:0">
-        ${side.logo ? `<img src="${esc(side.logo)}" alt="" width="22" height="22" loading="lazy">` : ''}
-        <span style="font-weight:${isWinner ? 700 : 550};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-          ${esc(side.name)}
-        </span>
-        ${side.record ? `<small style="color:var(--text-dim)">${esc(side.record)}</small>` : ''}
-      </span>
-      <span style="font-variant-numeric:tabular-nums;font-weight:${isWinner ? 700 : 550};font-size:1.05rem">
-        ${side.score === null ? '—' : esc(side.score)}
-      </span>
+  // ESPN reports 0–0 before kickoff; a score only means something once it starts.
+  const started = game.isLive || game.isFinal;
+  const row = (side) => `
+    <div class="gcard__row${side.winner ? ' is-winner' : ''}">
+      ${side.logo ? `<img class="gcard__logo" src="${esc(side.logo)}" alt="" width="24" height="24" loading="lazy">` : '<span class="gcard__logo"></span>'}
+      <span class="gcard__name">${esc(side.name)}</span>
+      ${side.record ? `<small class="gcard__rec">${esc(side.record)}</small>` : ''}
+      <span class="gcard__score">${!started || side.score === null ? '' : esc(side.score)}</span>
     </div>`;
 
-  const statusPill = game.isLive
-    ? `<span class="pill pill--good">Live</span>`
-    : game.isFinal
-      ? `<span class="pill pill--neutral">Final</span>`
-      : `<span class="pill pill--accent">Upcoming</span>`;
+  const statusHtml = game.isLive
+    ? `<span class="live-tag">Live</span> ${esc(game.statusDetail)}`
+    : game.isFinal ? `<strong>Final</strong>` : esc(game.statusDetail);
 
   return `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.6rem">
-        ${statusPill}
-        <small style="color:var(--text-muted);text-align:right">
-          ${esc(game.statusDetail)}
-          ${game.networks.length ? ` · <strong>${esc(game.networks.join(', '))}</strong>` : ''}
-        </small>
+    <div class="card gcard${game.isLive ? ' is-live' : ''}">
+      <div class="gcard__teams">${row(game.away)}${row(game.home)}</div>
+      <div class="gcard__status">
+        <p class="gcard__state">${statusHtml}</p>
+        ${game.networks.length ? `<p class="gcard__net">${esc(game.networks.join(', '))}</p>` : ''}
+        ${game.situation ? `<p class="gcard__sit">${esc(game.situation)}${game.possession ? ` · ${esc(game.possession)} ball` : ''}</p>` : ''}
       </div>
-
-      ${scoreLine(game.away, game.away.winner)}
-      <div style="height:0.4rem"></div>
-      ${scoreLine(game.home, game.home.winner)}
-
-      ${
-        game.situation
-          ? `<p class="stat__note" style="margin:0.6rem 0 0">${esc(game.situation)}${
-              game.possession ? ` · ${esc(game.possession)} ball` : ''
-            }</p>`
-          : ''
-      }
-
       ${
         game.myPlayers?.length
-          ? `<p style="margin:0.7rem 0 0;padding-top:0.6rem;border-top:1px solid var(--border)">
+          ? `<div class="gcard__mine">
               <span class="pill pill--accent">${esc(game.myPlayers.length)} of yours</span>
-              <span class="stat__note" style="display:block;margin-top:0.35rem">
+              <span class="stat__note">
                 ${game.myPlayers
-                  .map(
-                    (p) =>
-                      `${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''} <small>(${esc(p.position)}${p.started ? '' : ', bench'})</small>`
-                  )
+                  .map((p) => `${posDot(p.position)}${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''}${p.started ? '' : ' <small>(bench)</small>'}`)
                   .join(' · ')}
               </span>
-            </p>`
+            </div>`
           : ''
       }
-
-      ${
-        game.gamecast
-          ? `<p style="margin:0.6rem 0 0"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>`
-          : ''
-      }
+      ${game.gamecast ? `<p class="gcard__link"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>` : ''}
     </div>`;
 }
 
@@ -16179,4 +16420,4 @@ jobs:
 
 ---
 
-*47 files, 15,836 lines.*
+*47 files, 16,077 lines.*

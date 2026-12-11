@@ -984,6 +984,21 @@ const POS_ORDER = { QB: 0, RB: 1, WR: 2, TE: 3, 'D/ST': 4, K: 5 };
 /** ESPN labels the OP slot "SFLEX" in a superflex league. */
 const slotLabel = (slot) => (slot === 'OP' ? 'SFLEX' : slot);
 
+/**
+ * Position colour key. One colour per position, used for the chips, dots and
+ * draft-board edges, so a QB reads as a QB at a glance on every page.
+ */
+const POS_KEY = {
+  QB: 'qb', RB: 'rb', WR: 'wr', TE: 'te', K: 'k', 'D/ST': 'def', DST: 'def', DEF: 'def',
+  FLEX: 'flex', 'RB/WR': 'flex', 'WR/TE': 'flex', 'RB/WR/TE': 'flex', OP: 'sflex', SFLEX: 'sflex',
+  BE: 'bench', IR: 'ir',
+};
+const posKey = (pos) => POS_KEY[String(pos ?? '').toUpperCase()] ?? 'other';
+/** A filled position chip: "QB", or "RB12" with a rank. */
+const posChip = (pos, label = pos) => (pos ? `<span class="pos-chip pos--${posKey(pos)}">${esc(label)}</span>` : '');
+/** A small coloured dot before inline position text. */
+const posDot = (pos) => (pos ? `<span class="pos-dot pos--${posKey(pos)}" aria-hidden="true"></span>` : '');
+
 const OUT_STATUSES = new Set(['OUT', 'INJURY_RESERVE', 'SUSPENSION', 'IR']);
 const isHurt = (p) => p.injuryStatus && p.injuryStatus !== 'ACTIVE' && p.injuryStatus !== 'NORMAL';
 const INJURY_TAG = { QUESTIONABLE: 'Q', DOUBTFUL: 'D', OUT: 'O', INJURY_RESERVE: 'IR', SUSPENSION: 'SSPD' };
@@ -1089,7 +1104,7 @@ function startSitCalls(team) {
  * The first thing on a team page: chance of winning and the moves to make, in
  * one short card. Each player's own call sits on his roster row below.
  */
-function renderThisWeek(team, { moves, swapFor }) {
+function renderThisWeek(team, { moves, swapFor, playoffGame = null }) {
   const sim = team.lineupSim?.available ? team.lineupSim : null;
   const advice = team.lineupAdvice?.available ? team.lineupAdvice : null;
   if (!sim && !advice) return '';
@@ -1097,7 +1112,10 @@ function renderThisWeek(team, { moves, swapFor }) {
   const pct = (p) => `${num(p, 0)}%`;
   const rec = sim?.recommended;
 
-  const headline = sim?.opponent && rec?.winPct !== null
+  // In the playoffs ESPN's pairing isn't the real game (the bracket card above
+  // is), so its opponent and win chance stay out of this card.
+  const espnOpponent = !playoffGame && sim?.opponentName;
+  const headline = espnOpponent && sim?.opponent && rec?.winPct !== null
     ? `<p class="this-week__odds"><span class="this-week__big">${pct(rec.winPct)}</span> to win</p>
        <p class="stat__note">Projected: you ${num(rec.mean, 0)}, ${esc(sim.opponentName ?? 'them')} ${num(sim.opponent.mean, 0)}</p>`
     : rec
@@ -1135,7 +1153,7 @@ function renderThisWeek(team, { moves, swapFor }) {
     : '';
 
   return `<div class="card this-week">
-    <h3>Week ${esc(week)}${sim?.opponentName ? ` vs ${esc(sim.opponentName)}` : ''}</h3>
+    <h3>Week ${esc(week)}${espnOpponent ? ` vs ${esc(sim.opponentName)}` : ' lineup'}</h3>
     ${headline}
     ${action}
     ${extra}
@@ -1163,14 +1181,14 @@ function rosterRow(p, call) {
   const slot = slotLabel(p.slot);
 
   return `<li class="ros-row${p.started ? ' is-starter' : ''}">
-    <span class="ros-slot${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
+    <span class="ros-slot pos--${posKey(p.slot)}${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
     <span class="ros-face">
       ${avatar(playerImage(p), p.name, { variant: p.position === 'D/ST' ? 'team' : 'player', size: 44 })}
       ${tag ? `<span class="ros-tag">${esc(tag)}</span>` : ''}
     </span>
     <span class="ros-info">
       <span class="ros-name">${playerNameHtml(p, shortName(p.name))}
-        <small>${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : '')} ${esc(p.position)}</small></span>
+        <small>${posDot(p.position)}${esc(p.position)} · ${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : 'FA')}</small></span>
       ${pctLine ? `<span class="ros-meta">${pctLine}</span>` : ''}
       <span class="ros-game" data-pro-team="${esc(p.proTeam ?? '')}"></span>
       ${call ? `<span class="ros-call ros-call--${esc(call.tone)}"><strong>${esc(call.label)}</strong> ${esc(call.text)}</span>` : ''}
@@ -1306,7 +1324,12 @@ function renderTeam(teamId) {
 
   // --- This week: the answer first, then the roster the way ESPN shows it --
   const startSit = startSitCalls(team);
-  const thisWeek = renderThisWeek(team, startSit);
+  const playoffGame = currentBracketGame(team.teamId);
+  if (playoffGame) {
+    parts.push(`<h3 class="section-title">This week's playoff game</h3>
+      <div class="matchup-hero">${bracketGame(playoffGame)}</div>`);
+  }
+  const thisWeek = renderThisWeek(team, { ...startSit, playoffGame });
   if (thisWeek) parts.push(thisWeek);
   if (team.roster.length) parts.push(renderRosterList(team, startSit.calls));
 
@@ -1627,7 +1650,7 @@ function renderBoard() {
                     }`
                   )}
                 </th>
-                <td>${esc(p.position)}${p.positionRank === null ? '' : esc(p.positionRank)}</td>
+                <td>${posChip(p.position, `${p.position}${p.positionRank === null ? '' : p.positionRank}`)}</td>
                 <td class="num">${p.tier === null ? '—' : esc(p.tier)}</td>
                 <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                 <td class="num">${p.lastSeason === null ? '—' : num(p.lastSeason, 0)}</td>
@@ -1750,7 +1773,7 @@ function renderMock() {
                 .map(
                   (p) => `<tr>
                     <th scope="row" class="row-team">${esc(p.name)}<small>${esc(p.proTeam)}</small></th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${esc(p.rank)}</td>
                     <td class="num">${esc(p.pprRank)}</td>
                     <td class="num">${deltaPill(p.pprRank - p.rank, 0)}</td>
@@ -1892,7 +1915,7 @@ function renderMock() {
                   (p) => `<tr>
                     <td class="num rank">${esc(p.rank)}</td>
                     <th scope="row" class="row-team">${playerCell(p, p.proTeam)}</th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                     <td class="num">${p.adp === null ? '—' : num(p.adp, 1)}</td>
                     <td>${
@@ -1926,7 +1949,7 @@ function renderMock() {
             you.roster.length
               ? `<ul style="margin:0;padding-left:1.1rem">
                   ${you.roster
-                    .map((p) => `<li>${esc(p.position)} — ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
+                    .map((p) => `<li>${posChip(p.position)} ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
                     .join('')}
                 </ul>`
               : '<p class="stat__note">Nothing yet.</p>'
@@ -2069,7 +2092,7 @@ function renderDraft() {
         <ol class="draft-picks">
           ${round.picks
             .map(
-              (p) => `<li class="pick">
+              (p) => `<li class="pick pos--${posKey(p.position)}">
                 <span class="pick__num">${esc(p.overall)}.</span>
                 ${avatar(
                   playerImage({ playerId: p.playerId, position: p.position, proTeam: p.proTeam }),
@@ -2086,7 +2109,7 @@ function renderDraft() {
                          aria-describedby="player-card" aria-expanded="false">${esc(p.playerName)}</button>`
                     : esc(p.playerName)
                 }</span>
-                <span class="pick__meta">${esc(p.position)} · ${esc(p.proTeam)}</span><br>
+                <span class="pick__meta">${posChip(p.position)} ${esc(p.proTeam)}</span><br>
                 <span class="pick__meta">${esc(p.teamName)}</span>
                 ${draft.hasResults ? `<br>${deltaPill(p.valueDelta, 0)}` : ''}
               </li>`
@@ -2468,23 +2491,85 @@ function playoffPill(t) {
   }
 }
 
-/** One bracket game: both teams, their scores, and who went through. */
+/** Standard normal CDF (Abramowitz–Stegun 7.1.26), good to ~1e-7. */
+function normCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+/**
+ * A team's projected score for `week` from the lineup simulation: the lineup
+ * it actually has set, with the spread read off its 10th–90th percentiles.
+ * Null outside the simulated week.
+ */
+function weekProjection(teamId, week) {
+  const sim = state.teamDetail?.teams?.find((t) => t.teamId === teamId)?.lineupSim;
+  if (!sim?.available || sim.week !== week) return null;
+  const line = sim.currentLineup ?? sim.recommended;
+  if (line?.mean === null || line?.mean === undefined) return null;
+  const sd = line.p10 !== null && line.p90 !== null ? (line.p90 - line.p10) / 2.5631 : null;
+  return { mean: line.mean, sd };
+}
+
+/** This week's bracket game for a team, if it has one. */
+function currentBracketGame(teamId) {
+  const b = state.hub?.bracket;
+  const week = state.teamDetail?.adviceWeek;
+  if (!b || !week) return null;
+  return b.games.find((g) => g.week === week && (g.a?.teamId === teamId || g.b?.teamId === teamId)) ?? null;
+}
+
+/**
+ * One bracket game, face to face: each team's logo, name and score, with the
+ * projection underneath, and before kickoff a win-chance bar built from the
+ * two projected score distributions.
+ */
 function bracketGame(g) {
-  const side = (team, score, isWinner) => team
-    ? `<div class="bgame__team${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
-         <span class="bgame__seed">${esc(team.seed)}</span>
-         ${teamCell(team, null, `#team/${team.teamId}`)}
-         <span class="bgame__score">${score === null ? '' : esc(num(score, 2))}</span>
-       </div>`
-    : `<div class="bgame__team is-tbd"><span class="bgame__seed"></span><span>To be decided</span><span class="bgame__score"></span></div>`;
+  const projA = g.a && g.status !== 'final' ? weekProjection(g.a.teamId, g.week) : null;
+  const projB = g.b && g.status !== 'final' ? weekProjection(g.b.teamId, g.week) : null;
+  const pA = g.status === 'pending' && projA?.sd && projB?.sd
+    ? normCdf((projA.mean - projB.mean) / Math.hypot(projA.sd, projB.sd))
+    : null;
+  const has = (v) => v !== null && v !== undefined;
+
+  const side = (team, score, proj, isWinner, end) => {
+    if (!team) return `<div class="h2h__side h2h__side--${end} is-tbd"><span class="h2h__name">To be decided</span></div>`;
+    const big = has(score)
+      ? `<span class="h2h__pts">${esc(num(score, 2))}</span>`
+      : proj ? `<span class="h2h__pts h2h__pts--proj">${esc(num(proj.mean, 1))}</span>` : '';
+    const small = has(score) ? (proj ? `${num(proj.mean, 1)} proj` : '') : proj ? 'projected' : '';
+    return `<div class="h2h__side h2h__side--${end}${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
+      <div class="h2h__who">
+        ${avatar(team.logo, team.teamName, { variant: 'team', size: 40 })}
+        <span class="h2h__name"><a href="#team/${esc(team.teamId)}">${esc(team.teamName)}</a>
+          <small>Seed ${esc(team.seed)}${team.managerName ? ` · ${esc(team.managerName)}` : ''}</small></span>
+      </div>
+      <div class="h2h__score">${big}<small>${esc(small)}</small></div>
+    </div>`;
+  };
+
   const status = g.status === 'final'
-    ? `Final${g.tiebreak ? ' — tie, higher seed advances' : ''}`
-    : g.status === 'live' ? 'In progress' : `Week ${g.week}`;
+    ? `Final${g.tiebreak ? ' · tie, higher seed advances' : ''}`
+    : g.status === 'live' ? '<span class="live-tag">Live</span>' : `Week ${esc(g.week)}`;
+  const pct = (p) => `${Math.round(p * 100)}%`;
+  const odds = pA === null ? '' : `
+    <div class="h2h__odds" role="img" aria-label="Win chance: ${esc(g.a.teamName)} ${pct(pA)}, ${esc(g.b.teamName)} ${pct(1 - pA)}">
+      <span class="h2h__pct h2h__pct--a">${pct(pA)}</span>
+      <span class="h2h__bar"><span style="width:${(pA * 100).toFixed(1)}%"></span></span>
+      <span class="h2h__pct h2h__pct--b">${pct(1 - pA)}</span>
+    </div>
+    <p class="h2h__note">Win chance from each team's projected lineup</p>`;
+
   return `<div class="bgame bgame--${esc(g.status)}">
-    <p class="bgame__label">${esc(g.label)} · Week ${esc(g.week)}</p>
-    ${side(g.a, g.scoreA, g.winner != null && g.winner === g.a?.teamId)}
-    ${side(g.b, g.scoreB, g.winner != null && g.winner === g.b?.teamId)}
-    <p class="bgame__status">${esc(status)}</p>
+    <p class="bgame__label"><span>${esc(g.label)} · Week ${esc(g.week)}</span><span>${status}</span></p>
+    <div class="h2h">
+      ${side(g.a, g.scoreA, projA, g.winner != null && g.winner === g.a?.teamId, 'a')}
+      <span class="h2h__vs" aria-hidden="true">vs</span>
+      ${side(g.b, g.scoreB, projB, g.winner != null && g.winner === g.b?.teamId, 'b')}
+    </div>
+    ${odds}
   </div>`;
 }
 
@@ -2713,69 +2798,41 @@ function stopLivePolling() {
 }
 
 function gameCard(game) {
-  const scoreLine = (side, isWinner) => `
-    <div style="display:flex;align-items:center;gap:0.5rem;justify-content:space-between">
-      <span style="display:flex;align-items:center;gap:0.45rem;min-width:0">
-        ${side.logo ? `<img src="${esc(side.logo)}" alt="" width="22" height="22" loading="lazy">` : ''}
-        <span style="font-weight:${isWinner ? 700 : 550};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-          ${esc(side.name)}
-        </span>
-        ${side.record ? `<small style="color:var(--text-dim)">${esc(side.record)}</small>` : ''}
-      </span>
-      <span style="font-variant-numeric:tabular-nums;font-weight:${isWinner ? 700 : 550};font-size:1.05rem">
-        ${side.score === null ? '—' : esc(side.score)}
-      </span>
+  // ESPN reports 0–0 before kickoff; a score only means something once it starts.
+  const started = game.isLive || game.isFinal;
+  const row = (side) => `
+    <div class="gcard__row${side.winner ? ' is-winner' : ''}">
+      ${side.logo ? `<img class="gcard__logo" src="${esc(side.logo)}" alt="" width="24" height="24" loading="lazy">` : '<span class="gcard__logo"></span>'}
+      <span class="gcard__name">${esc(side.name)}</span>
+      ${side.record ? `<small class="gcard__rec">${esc(side.record)}</small>` : ''}
+      <span class="gcard__score">${!started || side.score === null ? '' : esc(side.score)}</span>
     </div>`;
 
-  const statusPill = game.isLive
-    ? `<span class="pill pill--good">Live</span>`
-    : game.isFinal
-      ? `<span class="pill pill--neutral">Final</span>`
-      : `<span class="pill pill--accent">Upcoming</span>`;
+  const statusHtml = game.isLive
+    ? `<span class="live-tag">Live</span> ${esc(game.statusDetail)}`
+    : game.isFinal ? `<strong>Final</strong>` : esc(game.statusDetail);
 
   return `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.6rem">
-        ${statusPill}
-        <small style="color:var(--text-muted);text-align:right">
-          ${esc(game.statusDetail)}
-          ${game.networks.length ? ` · <strong>${esc(game.networks.join(', '))}</strong>` : ''}
-        </small>
+    <div class="card gcard${game.isLive ? ' is-live' : ''}">
+      <div class="gcard__teams">${row(game.away)}${row(game.home)}</div>
+      <div class="gcard__status">
+        <p class="gcard__state">${statusHtml}</p>
+        ${game.networks.length ? `<p class="gcard__net">${esc(game.networks.join(', '))}</p>` : ''}
+        ${game.situation ? `<p class="gcard__sit">${esc(game.situation)}${game.possession ? ` · ${esc(game.possession)} ball` : ''}</p>` : ''}
       </div>
-
-      ${scoreLine(game.away, game.away.winner)}
-      <div style="height:0.4rem"></div>
-      ${scoreLine(game.home, game.home.winner)}
-
-      ${
-        game.situation
-          ? `<p class="stat__note" style="margin:0.6rem 0 0">${esc(game.situation)}${
-              game.possession ? ` · ${esc(game.possession)} ball` : ''
-            }</p>`
-          : ''
-      }
-
       ${
         game.myPlayers?.length
-          ? `<p style="margin:0.7rem 0 0;padding-top:0.6rem;border-top:1px solid var(--border)">
+          ? `<div class="gcard__mine">
               <span class="pill pill--accent">${esc(game.myPlayers.length)} of yours</span>
-              <span class="stat__note" style="display:block;margin-top:0.35rem">
+              <span class="stat__note">
                 ${game.myPlayers
-                  .map(
-                    (p) =>
-                      `${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''} <small>(${esc(p.position)}${p.started ? '' : ', bench'})</small>`
-                  )
+                  .map((p) => `${posDot(p.position)}${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''}${p.started ? '' : ' <small>(bench)</small>'}`)
                   .join(' · ')}
               </span>
-            </p>`
+            </div>`
           : ''
       }
-
-      ${
-        game.gamecast
-          ? `<p style="margin:0.6rem 0 0"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>`
-          : ''
-      }
+      ${game.gamecast ? `<p class="gcard__link"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>` : ''}
     </div>`;
 }
 
