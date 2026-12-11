@@ -65,6 +65,9 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
         with:
+          # The branch tip, not the commit the run was queued on: a run that
+          # waited behind another must build on top of what that one pushed.
+          ref: ${{ github.event.repository.default_branch }}
           # Enough history to see when the last Git-built update went out.
           fetch-depth: 50
 
@@ -161,7 +164,14 @@ jobs:
           else
             git commit -q -m "$MSG [automated]"
           fi
-          git push
+          if ! git push; then
+            # Another run pushed first (two runs overlapped). Its data is at
+            # most a minute older than ours and the next run follows within
+            # minutes, so stand down rather than fail the run.
+            echo "::notice::main moved during this run; leaving the publish to the next run."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Published: $MSG ($MODE)"

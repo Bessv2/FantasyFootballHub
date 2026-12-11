@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `e3434d9` (2026-12-10 23:29:54 +0000)
-- **Generated:** 2026-12-10T23:30:26.230Z
+- **Commit:** `6e5da49` (2026-12-10 23:32:15 +0000)
+- **Generated:** 2026-12-11T00:14:12.418Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -8177,7 +8177,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 
 ### `docs/index.html`
 
-*209 lines*
+*217 lines*
 
 ```html
 <!doctype html>
@@ -8203,6 +8203,9 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
   <meta name="twitter:title" content="Roe League — Fantasy Football Hub">
   <meta name="twitter:description" content="Standings, playoff odds, trades, draft grades and weekly challenges for Roe League.">
   <meta name="twitter:image" content="https://fantasyfootballhub.pages.dev/assets/og.png">
+  <!-- Applies the saved theme before first paint (a separate file: the CSP
+       allows no inline script). -->
+  <script src="assets/theme-boot.js"></script>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 </head>
@@ -8219,9 +8222,14 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
             <small id="league-sub">Loading league…</small>
           </span>
         </h1>
-        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-          Switch to light theme
-        </button>
+        <label class="theme-picker">
+          <span class="theme-picker__label">Theme</span>
+          <select id="theme-select" class="theme-toggle">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="midnight">Midnight</option>
+          </select>
+        </label>
       </div>
 
       <nav class="site-nav" aria-label="Sections">
@@ -8392,7 +8400,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 
 ### `docs/assets/style.css`
 
-*960 lines*
+*1087 lines*
 
 ```css
 /* ==========================================================================
@@ -8472,7 +8480,7 @@ Dependency-free front end. Reads pre-computed JSON from docs/data/ and renders i
 }
 
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
+  :root:not([data-theme="dark"]):not([data-theme="midnight"]) {
     --bg: #f4f6f8;
     --bg-raised: #ffffff;
     --bg-sunken: #eaeef2;
@@ -9354,11 +9362,138 @@ tr.playoff-cut td, tr.playoff-cut th { border-bottom: 2px solid var(--accent); }
 }
 .diffrow__value.is-good { color: var(--good); }
 .diffrow__value.is-bad { color: var(--bad); }
+
+/* --- Theme picker -------------------------------------------------------- */
+.theme-picker { display: inline-flex; align-items: center; gap: 0.5rem; }
+.theme-picker__label { font-size: 0.8rem; color: var(--text-muted); }
+select.theme-toggle { padding-right: 0.6rem; }
+
+/* ==========================================================================
+   Midnight theme — modelled on the dark, card-first look of modern fantasy
+   apps: deep navy canvas, floating rounded cards with no hard rules, a mint
+   accent, pill-shaped tabs and buttons, heavy headings. Tokens first, so
+   everything already built on them follows; then a few shape overrides.
+   Contrast re-checked: --text 15.1:1, --text-muted 8.4:1, --text-dim 5.2:1 and
+   --accent 8.9:1 on --bg-raised; --accent-text on --accent 9.2:1.
+   ========================================================================== */
+:root[data-theme="midnight"] {
+  color-scheme: dark;
+
+  --bg: #10131f;
+  --bg-raised: #1a1f30;
+  --bg-sunken: #131726;
+  --bg-hover: #232a40;
+  --border: #272e45;
+  --border-strong: #3a4364;
+
+  --text: #f4f6fb;
+  --text-muted: #b2b9cf;
+  --text-dim: #8790ab;
+
+  --accent: #22d6b8;
+  --accent-bright: #5ce6cf;
+  --accent-text: #08201c;
+  --accent-wash: rgba(34, 214, 184, 0.13);
+  --accent-track: rgba(34, 214, 184, 0.16);
+
+  --good: #3ee08f;
+  --good-dim: #10301f;
+  --bad: #ff5c7c;
+  --bad-dim: #3a1622;
+  --warn: #ffc35a;
+  --warn-dim: #3a2c12;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+
+  --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="midnight"] body {
+  background:
+    radial-gradient(1200px 500px at 50% -200px, rgba(34, 214, 184, 0.08), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-theme="midnight"] h1,
+:root[data-theme="midnight"] h2 { font-weight: 800; letter-spacing: -0.02em; }
+
+/* Header: a flat bar, logo mark in a mint-to-violet chip. */
+:root[data-theme="midnight"] .site-header {
+  background: rgba(16, 19, 31, 0.92);
+  border-bottom-color: var(--border);
+  padding-bottom: 0.7rem;
+}
+:root[data-theme="midnight"] .site-title__mark {
+  background: linear-gradient(135deg, #22d6b8, #7a6cff);
+  border-radius: 12px;
+}
+
+/* Tabs become pills. aria-current still carries the meaning; the filled pill
+   and bold weight replace the underline as the visual cue. */
+:root[data-theme="midnight"] .site-nav ul { gap: 0.35rem; }
+:root[data-theme="midnight"] .site-nav a {
+  border-bottom: 0; border-radius: 999px;
+  padding: 0.45rem 0.95rem; font-weight: 650;
+}
+:root[data-theme="midnight"] .site-nav a:hover { background: var(--bg-hover); }
+:root[data-theme="midnight"] .site-nav a[aria-current="page"] {
+  background: var(--accent); color: var(--accent-text); font-weight: 750;
+}
+
+/* Buttons and selects: pills. Pressed state is a filled mint pill. */
+:root[data-theme="midnight"] .theme-toggle {
+  border-radius: 999px; background: var(--bg-raised); font-weight: 600;
+}
+:root[data-theme="midnight"] .theme-toggle[aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-text);
+}
+
+/* Cards float: soft shadow, hairline border only as an edge for low-vision
+   users who rely on it, no gradient fills. */
+:root[data-theme="midnight"] .card,
+:root[data-theme="midnight"] .stat,
+:root[data-theme="midnight"] .fold,
+:root[data-theme="midnight"] .table-scroll,
+:root[data-theme="midnight"] .hero {
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+:root[data-theme="midnight"] .hero {
+  background:
+    linear-gradient(120deg, rgba(34, 214, 184, 0.16), rgba(122, 108, 255, 0.12) 55%, transparent 85%),
+    var(--bg-raised);
+}
+:root[data-theme="midnight"] .hero__eyebrow,
+:root[data-theme="midnight"] .stat__label,
+:root[data-theme="midnight"] thead th { letter-spacing: 0.08em; font-weight: 700; }
+:root[data-theme="midnight"] .stat__value { font-weight: 800; }
+
+/* Tables read like list rows: header blends into the card, rows separate by
+   a faint rule. */
+:root[data-theme="midnight"] thead th { background: var(--bg-raised); color: var(--text-dim); }
+:root[data-theme="midnight"] caption { color: var(--text); }
+:root[data-theme="midnight"] th,
+:root[data-theme="midnight"] td { border-bottom-color: rgba(255, 255, 255, 0.05); }
+:root[data-theme="midnight"] .row-team { font-weight: 700; }
+
+:root[data-theme="midnight"] .bar-track { height: 6px; border-radius: 999px; }
+:root[data-theme="midnight"] .bar-fill { border-radius: 999px; }
+
+:root[data-theme="midnight"] .pill { font-weight: 750; padding: 0.12rem 0.6rem; }
+:root[data-theme="midnight"] .countdown li { border-color: transparent; }
+
+@media (prefers-contrast: more) {
+  :root[data-theme="midnight"] { --border: #59628a; --text-muted: #d6dbea; --text-dim: #b2b9cf; }
+  :root[data-theme="midnight"] th,
+  :root[data-theme="midnight"] td { border-bottom-color: var(--border); }
+}
 ```
 
 ### `docs/assets/app.js`
 
-*3091 lines*
+*3086 lines*
 
 ```javascript
 import { createMockDraft, advanceToUser, makePick, gradeDraft, rosterNeeds } from './mock.js';
@@ -12295,32 +12430,27 @@ function onHashChange(isInitial = false) {
 
 // --- Theme -----------------------------------------------------------------
 
-function isLightNow() {
-  return (
-    document.documentElement.dataset.theme === 'light' ||
-    (!document.documentElement.dataset.theme &&
-      window.matchMedia('(prefers-color-scheme: light)').matches)
-  );
+const THEMES = ['dark', 'light', 'midnight'];
+
+/** The theme in effect: a saved choice, else whatever the OS prefers. */
+function currentTheme() {
+  const set = document.documentElement.dataset.theme;
+  if (THEMES.includes(set)) return set;
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
 function initTheme() {
-  const button = $('#theme-toggle');
-  const stored = localStorage.getItem('ffh-theme');
-  if (stored === 'light' || stored === 'dark') document.documentElement.dataset.theme = stored;
+  const select = $('#theme-select');
+  let stored = null;
+  try { stored = localStorage.getItem('ffh-theme'); } catch { /* private mode */ }
+  if (THEMES.includes(stored)) document.documentElement.dataset.theme = stored;
+  select.value = currentTheme();
 
-  const sync = () => {
-    const light = isLightNow();
-    button.textContent = light ? 'Dark theme' : 'Light theme';
-    button.setAttribute('aria-pressed', String(light));
-  };
-
-  button.addEventListener('click', () => {
-    const next = isLightNow() ? 'dark' : 'light';
+  select.addEventListener('change', () => {
+    const next = THEMES.includes(select.value) ? select.value : 'dark';
     document.documentElement.dataset.theme = next;
-    localStorage.setItem('ffh-theme', next);
-    sync();
+    try { localStorage.setItem('ffh-theme', next); } catch { /* private mode */ }
   });
-  sync();
 }
 
 // --- New data --------------------------------------------------------------
@@ -15819,7 +15949,7 @@ Daily GitHub Actions run: fetch, build, test, commit only on change.
 
 ### `.github/workflows/update.yml`
 
-*185 lines*
+*195 lines*
 
 ```yaml
 name: Update league data
@@ -15889,6 +16019,9 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
         with:
+          # The branch tip, not the commit the run was queued on: a run that
+          # waited behind another must build on top of what that one pushed.
+          ref: ${{ github.event.repository.default_branch }}
           # Enough history to see when the last Git-built update went out.
           fetch-depth: 50
 
@@ -15985,7 +16118,14 @@ jobs:
           else
             git commit -q -m "$MSG [automated]"
           fi
-          git push
+          if ! git push; then
+            # Another run pushed first (two runs overlapped). Its data is at
+            # most a minute older than ours and the next run follows within
+            # minutes, so stand down rather than fail the run.
+            echo "::notice::main moved during this run; leaving the publish to the next run."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Published: $MSG ($MODE)"
@@ -16039,4 +16179,4 @@ jobs:
 
 ---
 
-*47 files, 15,696 lines.*
+*47 files, 15,836 lines.*
