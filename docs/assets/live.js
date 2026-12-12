@@ -2,8 +2,8 @@
  * Live NFL scoreboard.
  *
  * Fetched in the browser, not at build time, because scores move by the minute
- * and the build only runs every 30 minutes at best — a "live" panel that was half an hour
- * stale would be worse than none. ESPN's public scoreboard sends
+ * and the build only runs every 5 minutes at best — a "live" panel that far
+ * behind would be worse than none. ESPN's public scoreboard sends
  * `Access-Control-Allow-Origin: *`, so the page can call it directly.
  *
  * This is the legitimate version of "watch the games from the hub": live score
@@ -80,6 +80,10 @@ export async function fetchScoreboard({ signal } = {}) {
       isLive: state === 'in',
       isFinal: state === 'post',
       statusDetail: event.status?.type?.shortDetail ?? event.status?.type?.description ?? '',
+      // Quarter (5+ is overtime) and seconds left in it, for the Matchup
+      // page's live projection: how much of each player's game is still to come.
+      period: Number.isFinite(event.status?.period) ? event.status.period : null,
+      clock: Number.isFinite(event.status?.clock) ? event.status.clock : null,
       // Down and distance, possession — only present mid-game.
       situation: comp.situation?.downDistanceText ?? null,
       possession: normalizeTeam(
@@ -138,3 +142,17 @@ export function attachRoster(games, roster) {
 
 /** True while any game is in progress, which is when refreshing is worth it. */
 export const hasLiveGames = (games) => games.some((g) => g.isLive);
+
+/**
+ * Share of a game still to be played: 1 before kickoff, 0 once final. Used to
+ * scale a player's projection into what he is still expected to add.
+ */
+export function gameRemaining(game) {
+  if (!game || game.isFinal) return 0;
+  if (!game.isLive) return 1;
+  const q = game.period ?? 0;
+  if (q < 1) return 1;
+  if (q > 4) return 0.02; // overtime: little left either way
+  const clock = Math.max(0, Math.min(900, game.clock ?? 0));
+  return Math.max(0, Math.min(1, ((4 - q) * 900 + clock) / 3600));
+}

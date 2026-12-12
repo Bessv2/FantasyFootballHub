@@ -26,7 +26,7 @@ the way they are.
 | Buy-in | **$75** (was $50). Payouts **350 / 130 / 75** + **$195** funding weekly challenges at $15/wk. |
 | Money owed | Everyone paid **$50** under the old buy-in. The ledger shows each of them **$25 short** until somebody confirms otherwise — see below. |
 | Season so far | **Week 7 final** (28 Oct 2026). Challenge winners for Weeks 1–7 re-verified by an independent recount of the box scores |
-| Tests | 234, all passing |
+| Tests | 256, all passing |
 | Automation | GitHub Actions `update.yml`, every 5 min during games (Thu/Mon 8 PM–midnight, Sat 1 PM–midnight, Sun 10 AM–midnight ET), every 3 h otherwise. Publishes by direct upload to Cloudflare when `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` secrets exist (commit marked `[skip ci]`), else via Git build throttled to one per 30 min (free plan: 500 builds/month) |
 
 Everything below about "before the draft" is history now; the gotchas still
@@ -199,8 +199,9 @@ ID was an empty shell and the account had three others.
 Everything else in this project is computed at build time and served as static
 JSON. `#live` is the exception: it calls
 `site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard` from the
-browser, because scores move by the minute and the build runs every three
-hours.
+browser, because scores move by the minute and the build runs every 5
+minutes at best. (The Matchup page's `/api/live` is the other exception; see
+below.)
 
 Things to know before touching it:
 
@@ -221,6 +222,31 @@ Things to know before touching it:
   reconciles them; without it, rosters silently fail to match games for those
   teams — silently, because a player simply does not appear rather than
   throwing.
+
+### `/api/live`, the Matchup page's live points
+
+`functions/api/live.js` is a Cloudflare Pages Function (the only server-side
+code on the site). The logic, and its tests, are in `scripts/lib/liverosters.mjs`.
+
+- It calls ESPN's `mRoster` view for one scoring period with the league cookies,
+  which it reads from the **Pages project's own secrets** (`ESPN_S2`,
+  `ESPN_SWID`, added by hand in the Cloudflare dashboard; see the README). They
+  never reach the browser, and the response is only what `teams-<year>.json`
+  already publishes.
+- It only takes a week number (1–18) and only for the league in
+  `config/league.json`. Do not turn it into a general ESPN proxy.
+- ESPN is asked at most once per 20 seconds per week (an in-isolate memo plus
+  the Cache API where Cloudflare provides it).
+- No secrets, or any failure: 503/502, and the page silently follows the
+  published data. A 404 or an HTML answer (local `npm run serve`, a host
+  without Functions) does the same.
+- Both deploy paths ship it: `wrangler pages deploy docs` run from the repo root
+  picks up `./functions`, and Cloudflare's Git builds compile it too. Branch
+  previews have no secrets, so they always show the fallback.
+- The page polls it every 30 s while an NFL game is live and every 2 min
+  otherwise, only while the tab is visible, stopped on leaving the view
+  (`stopMatchupPolling`). The 2-minute new-build check skips its reload on this
+  view, since the view refreshes itself.
 
 **Game video is deliberately not embedded.** A request to wire in a "free NFL
 streams" API was declined: those are unauthorised rebroadcasts of exclusively

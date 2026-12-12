@@ -76,6 +76,38 @@ cookies live only in the Node fetcher and never reach the page.
 > termination. Live scores plus "where is it on" gets you most of the value with
 > none of that.
 
+## Matchup
+
+`#matchup` puts two rosters side by side, slot against slot (QB vs QB, RB vs
+RB...), with the points each player has scored so far, his game clock or
+kickoff, and a live projection: points so far plus his projection scaled to the
+share of his game still to play. The header shows both totals, both live
+projections and a win chance. It opens on your own game (see "Set as my team"),
+lists this week's games as chips (the league's own bracket games in the
+playoffs), and has two pickers to compare any two teams. Every bracket card has
+a "Roster vs roster" link to it.
+
+It keeps itself current without reloading. While a game is on it refreshes
+every 30 seconds, otherwise every 2 minutes, and only while the tab is visible.
+
+**Where the points come from.** ESPN's fantasy API needs the league's cookies,
+so the page cannot call it directly. `functions/api/live.js` is a Cloudflare
+Pages Function that does it for the page: `GET /api/live?week=N` returns every
+team's roster with live points for that week, asks ESPN at most once every 20
+seconds however many people are watching, answers for this league only, and
+never sends the cookies to the browser. It reads them from the Pages project's
+own secrets, which you add once:
+
+1. Cloudflare dashboard → **Workers & Pages** → `fantasyfootballhub` →
+   **Settings** → **Variables and Secrets** → **Add**.
+2. Add `ESPN_S2` and `ESPN_SWID`, each as type **Secret**, for **Production**,
+   with the same values as the GitHub secrets of the same names.
+3. They take effect on the next deployment, which the next update run makes.
+
+Until then, or if ESPN or the function fails, the page says so and follows the
+published data instead, which moves with each build (every 5 minutes during
+games). If you change the cookies in GitHub, change them here too.
+
 ## Big Board
 
 `#board` ranks the **top 250 players by value over replacement**, not by ESPN's

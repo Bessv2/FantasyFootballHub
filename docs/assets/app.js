@@ -1,5 +1,5 @@
 import { createMockDraft, advanceToUser, makePick, gradeDraft, rosterNeeds } from './mock.js';
-import { fetchScoreboard, attachRoster, hasLiveGames, normalizeTeam } from './live.js';
+import { fetchScoreboard, attachRoster, hasLiveGames, normalizeTeam, gameRemaining } from './live.js';
 import { pointsLineChart, pointDiffChart } from './charts.js';
 
 /**
@@ -20,7 +20,7 @@ import { pointsLineChart, pointDiffChart } from './charts.js';
  *     than advertising that something is being withheld.
  */
 
-const ALL_VIEWS = ['overview', 'live', 'standings', 'playoffs', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
+const ALL_VIEWS = ['overview', 'matchup', 'live', 'standings', 'playoffs', 'teams', 'team', 'draft', 'board', 'mock', 'trades', 'challenges', 'prizes', 'money'];
 let VIEWS = ALL_VIEWS.filter((v) => v !== 'money' && v !== 'mock' && v !== 'board');
 
 const state = { hub: null, season: null, draft: null, money: null, teamDetail: null, draftPool: null, bigBoard: null, playerCards: null };
@@ -984,6 +984,21 @@ const POS_ORDER = { QB: 0, RB: 1, WR: 2, TE: 3, 'D/ST': 4, K: 5 };
 /** ESPN labels the OP slot "SFLEX" in a superflex league. */
 const slotLabel = (slot) => (slot === 'OP' ? 'SFLEX' : slot);
 
+/**
+ * Position colour key. One colour per position, used for the chips, dots and
+ * draft-board edges, so a QB reads as a QB at a glance on every page.
+ */
+const POS_KEY = {
+  QB: 'qb', RB: 'rb', WR: 'wr', TE: 'te', K: 'k', 'D/ST': 'def', DST: 'def', DEF: 'def',
+  FLEX: 'flex', 'RB/WR': 'flex', 'WR/TE': 'flex', 'RB/WR/TE': 'flex', OP: 'sflex', SFLEX: 'sflex',
+  BE: 'bench', IR: 'ir',
+};
+const posKey = (pos) => POS_KEY[String(pos ?? '').toUpperCase()] ?? 'other';
+/** A filled position chip: "QB", or "RB12" with a rank. */
+const posChip = (pos, label = pos) => (pos ? `<span class="pos-chip pos--${posKey(pos)}">${esc(label)}</span>` : '');
+/** A small coloured dot before inline position text. */
+const posDot = (pos) => (pos ? `<span class="pos-dot pos--${posKey(pos)}" aria-hidden="true"></span>` : '');
+
 const OUT_STATUSES = new Set(['OUT', 'INJURY_RESERVE', 'SUSPENSION', 'IR']);
 const isHurt = (p) => p.injuryStatus && p.injuryStatus !== 'ACTIVE' && p.injuryStatus !== 'NORMAL';
 const INJURY_TAG = { QUESTIONABLE: 'Q', DOUBTFUL: 'D', OUT: 'O', INJURY_RESERVE: 'IR', SUSPENSION: 'SSPD' };
@@ -1089,7 +1104,7 @@ function startSitCalls(team) {
  * The first thing on a team page: chance of winning and the moves to make, in
  * one short card. Each player's own call sits on his roster row below.
  */
-function renderThisWeek(team, { moves, swapFor }) {
+function renderThisWeek(team, { moves, swapFor, playoffGame = null }) {
   const sim = team.lineupSim?.available ? team.lineupSim : null;
   const advice = team.lineupAdvice?.available ? team.lineupAdvice : null;
   if (!sim && !advice) return '';
@@ -1097,7 +1112,10 @@ function renderThisWeek(team, { moves, swapFor }) {
   const pct = (p) => `${num(p, 0)}%`;
   const rec = sim?.recommended;
 
-  const headline = sim?.opponent && rec?.winPct !== null
+  // In the playoffs ESPN's pairing isn't the real game (the bracket card above
+  // is), so its opponent and win chance stay out of this card.
+  const espnOpponent = !playoffGame && sim?.opponentName;
+  const headline = espnOpponent && sim?.opponent && rec?.winPct !== null
     ? `<p class="this-week__odds"><span class="this-week__big">${pct(rec.winPct)}</span> to win</p>
        <p class="stat__note">Projected: you ${num(rec.mean, 0)}, ${esc(sim.opponentName ?? 'them')} ${num(sim.opponent.mean, 0)}</p>`
     : rec
@@ -1135,7 +1153,7 @@ function renderThisWeek(team, { moves, swapFor }) {
     : '';
 
   return `<div class="card this-week">
-    <h3>Week ${esc(week)}${sim?.opponentName ? ` vs ${esc(sim.opponentName)}` : ''}</h3>
+    <h3>Week ${esc(week)}${espnOpponent ? ` vs ${esc(sim.opponentName)}` : ' lineup'}</h3>
     ${headline}
     ${action}
     ${extra}
@@ -1163,14 +1181,14 @@ function rosterRow(p, call) {
   const slot = slotLabel(p.slot);
 
   return `<li class="ros-row${p.started ? ' is-starter' : ''}">
-    <span class="ros-slot${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
+    <span class="ros-slot pos--${posKey(p.slot)}${p.slot === 'IR' ? ' ros-slot--ir' : ''}">${esc(slot)}</span>
     <span class="ros-face">
       ${avatar(playerImage(p), p.name, { variant: p.position === 'D/ST' ? 'team' : 'player', size: 44 })}
       ${tag ? `<span class="ros-tag">${esc(tag)}</span>` : ''}
     </span>
     <span class="ros-info">
       <span class="ros-name">${playerNameHtml(p, shortName(p.name))}
-        <small>${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : '')} ${esc(p.position)}</small></span>
+        <small>${posDot(p.position)}${esc(p.position)} · ${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : 'FA')}</small></span>
       ${pctLine ? `<span class="ros-meta">${pctLine}</span>` : ''}
       <span class="ros-game" data-pro-team="${esc(p.proTeam ?? '')}"></span>
       ${call ? `<span class="ros-call ros-call--${esc(call.tone)}"><strong>${esc(call.label)}</strong> ${esc(call.text)}</span>` : ''}
@@ -1306,7 +1324,12 @@ function renderTeam(teamId) {
 
   // --- This week: the answer first, then the roster the way ESPN shows it --
   const startSit = startSitCalls(team);
-  const thisWeek = renderThisWeek(team, startSit);
+  const playoffGame = currentBracketGame(team.teamId);
+  if (playoffGame) {
+    parts.push(`<h3 class="section-title">This week's playoff game</h3>
+      <div class="matchup-hero">${bracketGame(playoffGame)}</div>`);
+  }
+  const thisWeek = renderThisWeek(team, { ...startSit, playoffGame });
   if (thisWeek) parts.push(thisWeek);
   if (team.roster.length) parts.push(renderRosterList(team, startSit.calls));
 
@@ -1627,7 +1650,7 @@ function renderBoard() {
                     }`
                   )}
                 </th>
-                <td>${esc(p.position)}${p.positionRank === null ? '' : esc(p.positionRank)}</td>
+                <td>${posChip(p.position, `${p.position}${p.positionRank === null ? '' : p.positionRank}`)}</td>
                 <td class="num">${p.tier === null ? '—' : esc(p.tier)}</td>
                 <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                 <td class="num">${p.lastSeason === null ? '—' : num(p.lastSeason, 0)}</td>
@@ -1750,7 +1773,7 @@ function renderMock() {
                 .map(
                   (p) => `<tr>
                     <th scope="row" class="row-team">${esc(p.name)}<small>${esc(p.proTeam)}</small></th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${esc(p.rank)}</td>
                     <td class="num">${esc(p.pprRank)}</td>
                     <td class="num">${deltaPill(p.pprRank - p.rank, 0)}</td>
@@ -1892,7 +1915,7 @@ function renderMock() {
                   (p) => `<tr>
                     <td class="num rank">${esc(p.rank)}</td>
                     <th scope="row" class="row-team">${playerCell(p, p.proTeam)}</th>
-                    <td>${esc(p.position)}</td>
+                    <td>${posChip(p.position)}</td>
                     <td class="num">${p.projected === null ? '—' : num(p.projected, 0)}</td>
                     <td class="num">${p.adp === null ? '—' : num(p.adp, 1)}</td>
                     <td>${
@@ -1926,7 +1949,7 @@ function renderMock() {
             you.roster.length
               ? `<ul style="margin:0;padding-left:1.1rem">
                   ${you.roster
-                    .map((p) => `<li>${esc(p.position)} — ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
+                    .map((p) => `<li>${posChip(p.position)} ${esc(p.name)} <small>${esc(p.proTeam)}</small></li>`)
                     .join('')}
                 </ul>`
               : '<p class="stat__note">Nothing yet.</p>'
@@ -2069,7 +2092,7 @@ function renderDraft() {
         <ol class="draft-picks">
           ${round.picks
             .map(
-              (p) => `<li class="pick">
+              (p) => `<li class="pick pos--${posKey(p.position)}">
                 <span class="pick__num">${esc(p.overall)}.</span>
                 ${avatar(
                   playerImage({ playerId: p.playerId, position: p.position, proTeam: p.proTeam }),
@@ -2086,7 +2109,7 @@ function renderDraft() {
                          aria-describedby="player-card" aria-expanded="false">${esc(p.playerName)}</button>`
                     : esc(p.playerName)
                 }</span>
-                <span class="pick__meta">${esc(p.position)} · ${esc(p.proTeam)}</span><br>
+                <span class="pick__meta">${posChip(p.position)} ${esc(p.proTeam)}</span><br>
                 <span class="pick__meta">${esc(p.teamName)}</span>
                 ${draft.hasResults ? `<br>${deltaPill(p.valueDelta, 0)}` : ''}
               </li>`
@@ -2468,23 +2491,88 @@ function playoffPill(t) {
   }
 }
 
-/** One bracket game: both teams, their scores, and who went through. */
+/** Standard normal CDF (Abramowitz–Stegun 7.1.26), good to ~1e-7. */
+function normCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+/**
+ * A team's projected score for `week` from the lineup simulation: the lineup
+ * it actually has set, with the spread read off its 10th–90th percentiles.
+ * Null outside the simulated week.
+ */
+function weekProjection(teamId, week) {
+  const sim = state.teamDetail?.teams?.find((t) => t.teamId === teamId)?.lineupSim;
+  if (!sim?.available || sim.week !== week) return null;
+  const line = sim.currentLineup ?? sim.recommended;
+  if (line?.mean === null || line?.mean === undefined) return null;
+  const sd = line.p10 !== null && line.p90 !== null ? (line.p90 - line.p10) / 2.5631 : null;
+  return { mean: line.mean, sd };
+}
+
+/** This week's bracket game for a team, if it has one. */
+function currentBracketGame(teamId) {
+  const b = state.hub?.bracket;
+  const week = state.teamDetail?.adviceWeek;
+  if (!b || !week) return null;
+  return b.games.find((g) => g.week === week && (g.a?.teamId === teamId || g.b?.teamId === teamId)) ?? null;
+}
+
+/**
+ * One bracket game, face to face: each team's logo, name and score, with the
+ * projection underneath, and before kickoff a win-chance bar built from the
+ * two projected score distributions.
+ */
 function bracketGame(g) {
-  const side = (team, score, isWinner) => team
-    ? `<div class="bgame__team${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
-         <span class="bgame__seed">${esc(team.seed)}</span>
-         ${teamCell(team, null, `#team/${team.teamId}`)}
-         <span class="bgame__score">${score === null ? '' : esc(num(score, 2))}</span>
-       </div>`
-    : `<div class="bgame__team is-tbd"><span class="bgame__seed"></span><span>To be decided</span><span class="bgame__score"></span></div>`;
+  const projA = g.a && g.status !== 'final' ? weekProjection(g.a.teamId, g.week) : null;
+  const projB = g.b && g.status !== 'final' ? weekProjection(g.b.teamId, g.week) : null;
+  const pA = g.status === 'pending' && projA?.sd && projB?.sd
+    ? normCdf((projA.mean - projB.mean) / Math.hypot(projA.sd, projB.sd))
+    : null;
+  const has = (v) => v !== null && v !== undefined;
+
+  const side = (team, score, proj, isWinner, end) => {
+    if (!team) return `<div class="h2h__side h2h__side--${end} is-tbd"><span class="h2h__name">To be decided</span></div>`;
+    const big = has(score)
+      ? `<span class="h2h__pts">${esc(num(score, 2))}</span>`
+      : proj ? `<span class="h2h__pts h2h__pts--proj">${esc(num(proj.mean, 1))}</span>` : '';
+    const small = has(score) ? (proj ? `${num(proj.mean, 1)} proj` : '') : proj ? 'projected' : '';
+    return `<div class="h2h__side h2h__side--${end}${isWinner ? ' is-winner' : g.winner ? ' is-out' : ''}">
+      <div class="h2h__who">
+        ${avatar(team.logo, team.teamName, { variant: 'team', size: 40 })}
+        <span class="h2h__name"><a href="#team/${esc(team.teamId)}">${esc(team.teamName)}</a>
+          <small>Seed ${esc(team.seed)}${team.managerName ? ` · ${esc(team.managerName)}` : ''}</small></span>
+      </div>
+      <div class="h2h__score">${big}<small>${esc(small)}</small></div>
+    </div>`;
+  };
+
   const status = g.status === 'final'
-    ? `Final${g.tiebreak ? ' — tie, higher seed advances' : ''}`
-    : g.status === 'live' ? 'In progress' : `Week ${g.week}`;
+    ? `Final${g.tiebreak ? ' · tie, higher seed advances' : ''}`
+    : g.status === 'live' ? '<span class="live-tag">Live</span>' : `Week ${esc(g.week)}`;
+  const pct = (p) => `${Math.round(p * 100)}%`;
+  const odds = pA === null ? '' : `
+    <div class="h2h__odds" role="img" aria-label="Win chance: ${esc(g.a.teamName)} ${pct(pA)}, ${esc(g.b.teamName)} ${pct(1 - pA)}">
+      <span class="h2h__pct h2h__pct--a">${pct(pA)}</span>
+      <span class="h2h__bar"><span style="width:${(pA * 100).toFixed(1)}%"></span></span>
+      <span class="h2h__pct h2h__pct--b">${pct(1 - pA)}</span>
+    </div>
+    <p class="h2h__note">Win chance from each team's projected lineup</p>`;
+
   return `<div class="bgame bgame--${esc(g.status)}">
-    <p class="bgame__label">${esc(g.label)} · Week ${esc(g.week)}</p>
-    ${side(g.a, g.scoreA, g.winner != null && g.winner === g.a?.teamId)}
-    ${side(g.b, g.scoreB, g.winner != null && g.winner === g.b?.teamId)}
-    <p class="bgame__status">${esc(status)}</p>
+    <p class="bgame__label"><span>${esc(g.label)} · Week ${esc(g.week)}</span><span>${status}</span></p>
+    <div class="h2h">
+      ${side(g.a, g.scoreA, projA, g.winner != null && g.winner === g.a?.teamId, 'a')}
+      <span class="h2h__vs" aria-hidden="true">vs</span>
+      ${side(g.b, g.scoreB, projB, g.winner != null && g.winner === g.b?.teamId, 'b')}
+    </div>
+    ${odds}
+    ${g.a && g.b && g.week === state.teamDetail?.adviceWeek
+      ? `<p class="bgame__more"><a href="#matchup/${esc(g.a.teamId)}-${esc(g.b.teamId)}">Roster vs roster &rarr;</a></p>`
+      : ''}
   </div>`;
 }
 
@@ -2713,69 +2801,41 @@ function stopLivePolling() {
 }
 
 function gameCard(game) {
-  const scoreLine = (side, isWinner) => `
-    <div style="display:flex;align-items:center;gap:0.5rem;justify-content:space-between">
-      <span style="display:flex;align-items:center;gap:0.45rem;min-width:0">
-        ${side.logo ? `<img src="${esc(side.logo)}" alt="" width="22" height="22" loading="lazy">` : ''}
-        <span style="font-weight:${isWinner ? 700 : 550};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-          ${esc(side.name)}
-        </span>
-        ${side.record ? `<small style="color:var(--text-dim)">${esc(side.record)}</small>` : ''}
-      </span>
-      <span style="font-variant-numeric:tabular-nums;font-weight:${isWinner ? 700 : 550};font-size:1.05rem">
-        ${side.score === null ? '—' : esc(side.score)}
-      </span>
+  // ESPN reports 0–0 before kickoff; a score only means something once it starts.
+  const started = game.isLive || game.isFinal;
+  const row = (side) => `
+    <div class="gcard__row${side.winner ? ' is-winner' : ''}">
+      ${side.logo ? `<img class="gcard__logo" src="${esc(side.logo)}" alt="" width="24" height="24" loading="lazy">` : '<span class="gcard__logo"></span>'}
+      <span class="gcard__name">${esc(side.name)}</span>
+      ${side.record ? `<small class="gcard__rec">${esc(side.record)}</small>` : ''}
+      <span class="gcard__score">${!started || side.score === null ? '' : esc(side.score)}</span>
     </div>`;
 
-  const statusPill = game.isLive
-    ? `<span class="pill pill--good">Live</span>`
-    : game.isFinal
-      ? `<span class="pill pill--neutral">Final</span>`
-      : `<span class="pill pill--accent">Upcoming</span>`;
+  const statusHtml = game.isLive
+    ? `<span class="live-tag">Live</span> ${esc(game.statusDetail)}`
+    : game.isFinal ? `<strong>Final</strong>` : esc(game.statusDetail);
 
   return `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.6rem">
-        ${statusPill}
-        <small style="color:var(--text-muted);text-align:right">
-          ${esc(game.statusDetail)}
-          ${game.networks.length ? ` · <strong>${esc(game.networks.join(', '))}</strong>` : ''}
-        </small>
+    <div class="card gcard${game.isLive ? ' is-live' : ''}">
+      <div class="gcard__teams">${row(game.away)}${row(game.home)}</div>
+      <div class="gcard__status">
+        <p class="gcard__state">${statusHtml}</p>
+        ${game.networks.length ? `<p class="gcard__net">${esc(game.networks.join(', '))}</p>` : ''}
+        ${game.situation ? `<p class="gcard__sit">${esc(game.situation)}${game.possession ? ` · ${esc(game.possession)} ball` : ''}</p>` : ''}
       </div>
-
-      ${scoreLine(game.away, game.away.winner)}
-      <div style="height:0.4rem"></div>
-      ${scoreLine(game.home, game.home.winner)}
-
-      ${
-        game.situation
-          ? `<p class="stat__note" style="margin:0.6rem 0 0">${esc(game.situation)}${
-              game.possession ? ` · ${esc(game.possession)} ball` : ''
-            }</p>`
-          : ''
-      }
-
       ${
         game.myPlayers?.length
-          ? `<p style="margin:0.7rem 0 0;padding-top:0.6rem;border-top:1px solid var(--border)">
+          ? `<div class="gcard__mine">
               <span class="pill pill--accent">${esc(game.myPlayers.length)} of yours</span>
-              <span class="stat__note" style="display:block;margin-top:0.35rem">
+              <span class="stat__note">
                 ${game.myPlayers
-                  .map(
-                    (p) =>
-                      `${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''} <small>(${esc(p.position)}${p.started ? '' : ', bench'})</small>`
-                  )
+                  .map((p) => `${posDot(p.position)}${p.started ? '<strong>' : ''}${esc(p.name)}${p.started ? '</strong>' : ''}${p.started ? '' : ' <small>(bench)</small>'}`)
                   .join(' · ')}
               </span>
-            </p>`
+            </div>`
           : ''
       }
-
-      ${
-        game.gamecast
-          ? `<p style="margin:0.6rem 0 0"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>`
-          : ''
-      }
+      ${game.gamecast ? `<p class="gcard__link"><a href="${esc(game.gamecast)}" target="_blank" rel="noopener noreferrer">ESPN Gamecast &rarr;</a></p>` : ''}
     </div>`;
 }
 
@@ -2863,8 +2923,439 @@ async function renderLive({ silent = false } = {}) {
   }
 }
 
+// --- Matchup: roster vs roster, live ----------------------------------------
+
+/**
+ * Two rosters side by side, slot against slot, with the points each player has
+ * scored so far, like ESPN's and Sleeper's matchup screens. While games are on
+ * it refreshes every 30 seconds from /api/live (a Cloudflare Pages Function
+ * that reads ESPN for the page, see functions/api/live.js). Where that is not
+ * available it follows the published data, which moves with each build.
+ */
+const MATCHUP_LIVE_MS = 30_000;
+const MATCHUP_IDLE_MS = 2 * 60_000;
+
+const mx = {
+  timer: null,
+  abort: null,
+  pair: null, // [teamId on the left, teamId on the right]
+  live: null, // {at, map} from /api/live
+  liveApi: true, // false once /api/live turns out not to be set up on this host
+  site: null, // {generatedAt, map} from the published data
+  board: null, // NFL scoreboard
+  prev: new Map(), // playerId -> points last shown, to flash what changed
+  lastParam: undefined, // the matchup those points belong to
+  visibilityHooked: false,
+};
+
+function stopMatchupPolling() {
+  if (mx.timer) clearTimeout(mx.timer);
+  mx.timer = null;
+  mx.abort?.abort();
+  mx.abort = null;
+}
+
+const matchupWeek = () => state.teamDetail?.adviceWeek ?? null;
+const mxTeam = (teamId) => state.teamDetail?.teams?.find((t) => t.teamId === teamId) ?? null;
+
+/** This week's games: the league's own bracket in the playoffs, ESPN's pairings otherwise. */
+function matchupGames(week) {
+  const b = state.hub?.bracket;
+  if (b?.games?.some((g) => g.week === week)) {
+    return b.games
+      .filter((g) => g.week === week && g.a && g.b)
+      .map((g) => ({ a: g.a.teamId, b: g.b.teamId, label: g.label, bracket: g }));
+  }
+  const seen = new Set();
+  const games = [];
+  for (const t of state.teamDetail?.teams ?? []) {
+    const sim = t.lineupSim;
+    if (!sim?.available || sim.week !== week || sim.opponentTeamId == null) continue;
+    const key = [t.teamId, sim.opponentTeamId].sort((x, y) => x - y).join('-');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    games.push({ a: t.teamId, b: sim.opponentTeamId, label: `Week ${week}`, bracket: null });
+  }
+  return games;
+}
+
+/** "#matchup/6-3" if valid, else the visitor's own game, else the first game. */
+function matchupPair(param, games) {
+  const ids = (state.teamDetail?.teams ?? []).map((t) => t.teamId);
+  const m = /^(\d+)-(\d+)$/.exec(param ?? '');
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a !== b && ids.includes(a) && ids.includes(b)) return [a, b];
+  }
+  const mine = getMyTeamId();
+  const g = games.find((x) => x.a === mine || x.b === mine) ?? games[0];
+  if (g) return g.b === mine ? [g.b, g.a] : [g.a, g.b];
+  if (ids.includes(mine)) return [mine, ids.find((i) => i !== mine)];
+  return ids.length > 1 ? [ids[0], ids[1]] : null;
+}
+
+/** The rosters to show: live from ESPN when we have them, else the published data. */
+function matchupRosters() {
+  if (mx.live) return { source: 'live', at: mx.live.at, map: mx.live.map };
+  if (mx.site) return { source: 'site', at: mx.site.generatedAt, map: mx.site.map };
+  const map = new Map((state.teamDetail?.teams ?? []).map((t) => [t.teamId, t.roster ?? []]));
+  return { source: 'site', at: state.hub?.generatedAt, map };
+}
+
+/** NFL team -> its game this week, from the scoreboard (null if not this week's). */
+function boardIndex(week) {
+  if (!mx.board || mx.board.week !== week) return null;
+  const byTeam = new Map();
+  for (const g of mx.board.games) {
+    byTeam.set(g.home.abbrev, { g, me: g.home, them: g.away, home: true });
+    byTeam.set(g.away.abbrev, { g, me: g.away, them: g.home, home: false });
+  }
+  return byTeam;
+}
+
+/**
+ * Where a player's game stands. `remaining` is the share of it still to play.
+ * Without a scoreboard, a player whose game has kicked off counts as done, so
+ * the live projection never claims points nobody can see yet.
+ */
+function playerGame(p, idx) {
+  const scored = p.locked && p.points !== null && p.points !== undefined;
+  const team = normalizeTeam(p.proTeam);
+  if (!idx || !team || team === 'FA') return { m: null, bye: false, remaining: scored ? 0 : 1 };
+  const m = idx.get(team);
+  if (!m) return { m: null, bye: true, remaining: 0 };
+  return { m, bye: false, remaining: gameRemaining(m.g) };
+}
+
+function matchupSide(teamId, roster, idx, week) {
+  const starters = (roster ?? []).filter((p) => p.started);
+  let score = 0;
+  let proj = 0;
+  let projAll = 0;
+  let projLeft = 0;
+  let playing = 0;
+  let toPlay = 0;
+  for (const p of starters) {
+    const g = playerGame(p, idx);
+    const scored = p.locked && p.points !== null && p.points !== undefined;
+    const pts = scored ? p.points : 0;
+    const pr = p.projected ?? 0;
+    // No points for him yet (his game has not started, or the data has not
+    // caught up with the kickoff): his whole projection is still to come.
+    const left = scored || g.bye ? g.remaining : 1;
+    score += pts;
+    proj += pts + pr * left;
+    projAll += pr;
+    projLeft += pr * left;
+    if (g.m?.g.isLive) playing += 1;
+    else if (g.remaining === 1) toPlay += 1;
+  }
+  // Spread of the final score: the simulation's for the full week, shrunk to
+  // the share of the projection still to be played.
+  const full = weekProjection(teamId, week)?.sd ?? 0.25 * projAll;
+  const sd = projAll > 0 ? full * Math.sqrt(projLeft / projAll) : 0;
+  return { score, proj, sd, playing, toPlay, done: projLeft === 0 && idx !== null, starters };
+}
+
+const gameTimeFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** "Q3 4:12", "Half", "OT 2:30": shorter than ESPN's "4:12 - 3rd" for a phone row. */
+function gameClock(game) {
+  if (/half/i.test(game.statusDetail ?? '')) return 'Half';
+  if (!game.period || game.clock === null) return game.statusDetail;
+  const t = Math.max(0, Math.round(game.clock));
+  const mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  return `${game.period > 4 ? 'OT' : `Q${game.period}`} ${mmss}`;
+}
+
+/** "J. Milton", "Jaguars": the position and team are on the next line. */
+const matchupName = (p) =>
+  p.position === 'D/ST'
+    ? String(p.name ?? '').replace(/\s*D\/ST$/, '')
+    : shortName(String(p.name ?? '').replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, ''));
+
+function playerGameLine(g) {
+  if (g.bye) return '<span class="mx-bye">BYE</span>';
+  if (!g.m) return '';
+  const { g: game, me, them, home } = g.m;
+  const opp = `${home ? 'vs' : '@'} ${esc(them.abbrev)}`;
+  if (game.isLive) return `<span class="mx-live">${esc(gameClock(game))}</span> ${opp}`;
+  if (game.isFinal) {
+    const res = me.score > them.score ? 'W' : me.score < them.score ? 'L' : 'T';
+    return `${res} ${esc(me.score)}-${esc(them.score)} ${opp}`;
+  }
+  return `${esc(gameTimeFmt.format(new Date(game.date)))} ${opp}`;
+}
+
+function mxPlayer(p, idx, end) {
+  if (!p) return `<div class="mx-p mx-p--${end} is-empty"><span class="mx-p__info"><span class="mx-p__name">Empty</span></span></div>`;
+  const g = playerGame(p, idx);
+  const scored = p.locked && p.points !== null && p.points !== undefined;
+  const before = mx.prev.get(p.playerId);
+  const bumped = scored && before !== undefined && before !== p.points;
+  const tag = isHurt(p) ? INJURY_TAG[p.injuryStatus] ?? p.injuryStatus : null;
+  const live = g.m?.g.isLive;
+  const note = !scored ? 'proj' : live ? `${num((p.points ?? 0) + (p.projected ?? 0) * g.remaining, 1)} proj` : g.m?.g.isFinal || g.bye ? '' : `${num(p.projected ?? 0, 1)} proj`;
+  return `<div class="mx-p mx-p--${end}${live ? ' is-playing' : ''}">
+    <span class="mx-p__face">${avatar(playerImage(p), p.name, { variant: p.position === 'D/ST' ? 'team' : 'player', size: 36 })}</span>
+    <span class="mx-p__info">
+      <span class="mx-p__name">${playerNameHtml(p, matchupName(p))}${tag ? ` <span class="mx-p__tag">${esc(tag)}</span>` : ''}</span>
+      <small>${posDot(p.position)}${esc(p.position)} · ${esc(p.proTeam && p.proTeam !== 'FA' ? p.proTeam : 'FA')}${p.slot === 'IR' ? ' · IR' : ''}</small>
+      <small class="mx-p__game">${playerGameLine(g)}</small>
+    </span>
+    <span class="mx-p__pts">
+      <span class="mx-pts${scored ? '' : ' mx-pts--proj'}${bumped ? ' is-bumped' : ''}">${num(scored ? p.points : p.projected ?? 0, 1)}</span>
+      ${note ? `<small>${esc(note)}</small>` : ''}
+    </span>
+  </div>`;
+}
+
+/** Starters paired slot by slot (QB vs QB, RB vs RB...), in ESPN's slot order. */
+function pairStarters(a, b) {
+  const order = (s) => SLOT_ORDER[s] ?? 99;
+  const slots = [...new Set([...a, ...b].map((p) => p.slot))].sort((x, y) => order(x) - order(y));
+  const rows = [];
+  for (const slot of slots) {
+    const as = a.filter((p) => p.slot === slot);
+    const bs = b.filter((p) => p.slot === slot);
+    for (let i = 0; i < Math.max(as.length, bs.length); i += 1) rows.push({ slot, a: as[i] ?? null, b: bs[i] ?? null });
+  }
+  return rows;
+}
+
+function benchList(roster) {
+  return (roster ?? [])
+    .filter((p) => !p.started)
+    .sort(
+      (x, y) =>
+        Number(x.slot === 'IR') - Number(y.slot === 'IR') ||
+        (POS_ORDER[x.position] ?? 99) - (POS_ORDER[y.position] ?? 99) ||
+        (y.projected ?? 0) - (x.projected ?? 0)
+    );
+}
+
+function mxRow(row, idx, label) {
+  return `<li class="mx-row">
+    ${mxPlayer(row.a, idx, 'a')}
+    <span class="mx-slot pos-chip pos--${posKey(row.slot)}">${esc(label)}</span>
+    ${mxPlayer(row.b, idx, 'b')}
+  </li>`;
+}
+
+function matchupHeader(A, B, teamA, teamB, game, status) {
+  const pA = Math.hypot(A.sd, B.sd) > 0.05
+    ? normCdf((A.proj - B.proj) / Math.hypot(A.sd, B.sd))
+    : A.score > B.score ? 1 : A.score < B.score ? 0 : 0.5;
+  const seedOf = (id) => (game?.bracket ? (game.bracket.a?.teamId === id ? game.bracket.a : game.bracket.b)?.seed : null);
+  const sub = (t) => {
+    const s = state.hub?.standings?.find((x) => x.teamId === t.teamId);
+    const seed = seedOf(t.teamId);
+    const rec = s ? `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}` : null;
+    return [seed ? `Seed ${seed}` : rec, t.managerName].filter(Boolean).join(' · ');
+  };
+  const final = status === 'final';
+  const side = (t, S, other, end) => `
+    <div class="h2h__side h2h__side--${end}${final && S.score > other.score ? ' is-winner' : ''}">
+      <div class="h2h__who">
+        ${avatar(t.logo, t.teamName, { variant: 'team', size: 44 })}
+        <span class="h2h__name"><a href="#team/${esc(t.teamId)}">${esc(t.teamName)}</a><small>${esc(sub(t))}</small>
+          ${final ? '' : `<small class="mx-count">${S.playing ? `<strong>${esc(S.playing)} playing</strong> · ` : ''}${esc(S.toPlay)} to play</small>`}</span>
+      </div>
+      <div class="h2h__score">
+        <span class="h2h__pts">${esc(num(S.score, 2))}</span>
+        <small>${final ? 'final' : `${num(S.proj, 1)} proj`}</small>
+      </div>
+    </div>`;
+  const pct = (p) => `${Math.round(p * 100)}%`;
+  const label = status === 'live' ? '<span class="live-tag">Live</span>' : status === 'final' ? 'Final' : status === 'between' ? 'In progress' : 'Not started';
+  return `
+    <p class="bgame__label"><span>${esc(game?.label ?? 'Head to head')} · Week ${esc(matchupWeek())}</span><span>${label}</span></p>
+    <div class="h2h">
+      ${side(teamA, A, B, 'a')}
+      <span class="h2h__vs" aria-hidden="true">vs</span>
+      ${side(teamB, B, A, 'b')}
+    </div>
+    ${final ? '' : `
+    <div class="h2h__odds" role="img" aria-label="Win chance: ${esc(teamA.teamName)} ${pct(pA)}, ${esc(teamB.teamName)} ${pct(1 - pA)}">
+      <span class="h2h__pct h2h__pct--a">${pct(pA)}</span>
+      <span class="h2h__bar"><span style="width:${(pA * 100).toFixed(1)}%"></span></span>
+      <span class="h2h__pct h2h__pct--b">${pct(1 - pA)}</span>
+    </div>
+    <p class="h2h__note">Win chance from points so far plus each lineup's projection for what is left</p>`}`;
+}
+
+function matchupPicker(games, pair, rosters, idx, week) {
+  const teams = [...(state.teamDetail?.teams ?? [])].sort((x, y) => x.teamName.localeCompare(y.teamName));
+  const opts = (sel) => teams.map((t) => `<option value="${esc(t.teamId)}"${t.teamId === sel ? ' selected' : ''}>${esc(t.teamName)}</option>`).join('');
+  const chip = (g) => {
+    const on = (g.a === pair[0] && g.b === pair[1]) || (g.a === pair[1] && g.b === pair[0]);
+    const line = (id) => {
+      const t = mxTeam(id);
+      const S = matchupSide(id, rosters.map.get(id), idx, week);
+      return `<span class="mx-game__team">${esc(t?.teamName ?? id)}</span><span class="mx-game__pts">${esc(num(S.score, 1))}</span>`;
+    };
+    return `<a class="mx-game" href="#matchup/${esc(g.a)}-${esc(g.b)}"${on ? ' aria-current="true"' : ''}>
+      <small>${esc(g.label)}</small>${line(g.a)}${line(g.b)}</a>`;
+  };
+  return `
+    ${games.length ? `<nav class="mx-games" aria-label="This week's games">${games.map(chip).join('')}</nav>` : ''}
+    <form class="mx-pick" aria-label="Compare any two teams">
+      <label><span class="visually-hidden">Left team</span><select data-side="0">${opts(pair[0])}</select></label>
+      <span aria-hidden="true">vs</span>
+      <label><span class="visually-hidden">Right team</span><select data-side="1">${opts(pair[1])}</select></label>
+    </form>`;
+}
+
+function drawMatchup() {
+  const body = $('#matchup-body');
+  const week = matchupWeek();
+  const games = matchupGames(week);
+  const pair = mx.pair;
+  const teamA = pair && mxTeam(pair[0]);
+  const teamB = pair && mxTeam(pair[1]);
+  if (!week || !teamA || !teamB) {
+    body.innerHTML = emptyState('🏈', 'No matchups yet', 'Rosters show up here once the season is under way.');
+    return;
+  }
+
+  const rosters = matchupRosters();
+  const idx = boardIndex(week);
+  const rA = rosters.map.get(teamA.teamId) ?? [];
+  const rB = rosters.map.get(teamB.teamId) ?? [];
+  const A = matchupSide(teamA.teamId, rA, idx, week);
+  const B = matchupSide(teamB.teamId, rB, idx, week);
+  const anyScored = [...A.starters, ...B.starters].some((p) => p.locked);
+  const status = A.playing + B.playing > 0 ? 'live' : A.done && B.done ? 'final' : anyScored ? 'between' : 'pre';
+  const game = games.find((g) => (g.a === pair[0] && g.b === pair[1]) || (g.a === pair[1] && g.b === pair[0])) ?? null;
+
+  const starterRows = pairStarters(A.starters, B.starters);
+  const benchA = benchList(rA);
+  const benchB = benchList(rB);
+  const benchRows = Array.from({ length: Math.max(benchA.length, benchB.length) }, (_, i) => ({ slot: 'BE', a: benchA[i] ?? null, b: benchB[i] ?? null }));
+  const benchPts = (list) => list.reduce((s, p) => s + (p.locked ? p.points ?? 0 : 0), 0);
+  const updated = rosters.at ? new Date(rosters.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: rosters.source === 'live' ? '2-digit' : undefined }) : '—';
+
+  body.innerHTML = `
+    ${matchupPicker(games, pair, rosters, idx, week)}
+    <section class="card mx${status === 'live' ? ' is-live' : ''}" aria-label="${esc(teamA.teamName)} versus ${esc(teamB.teamName)}">
+      <div class="mx-head">${matchupHeader(A, B, teamA, teamB, game, status)}</div>
+      <div class="mx-sec"><h3>Starters</h3></div>
+      <ol class="mx-rows">${starterRows.map((r) => mxRow(r, idx, slotLabel(r.slot))).join('')}</ol>
+      <div class="mx-total">
+        <span>${esc(num(A.score, 2))}</span><span>Total</span><span>${esc(num(B.score, 2))}</span>
+      </div>
+      ${benchRows.length ? `<details class="mx-bench">
+        <summary><span class="mx-sec__h">Bench</span> <small>${esc(num(benchPts(benchA), 1))} – ${esc(num(benchPts(benchB), 1))} left on the bench</small></summary>
+        <ol class="mx-rows">${benchRows.map((r) => mxRow(r, idx, 'BN')).join('')}</ol>
+      </details>` : ''}
+    </section>
+    <p class="stat__note mx-src" aria-live="off">${
+      rosters.source === 'live'
+        ? `<span class="live-tag">Live</span> Fantasy points from ESPN, updated ${esc(updated)}. Refreshes every 30 seconds while games are on.`
+        : `Fantasy points from the site's last update at ${esc(updated)}. On game days that is every 5 minutes, and this page picks each one up by itself.`
+    } NFL clocks from ESPN's scoreboard. Gray numbers are projections for players whose games have not started.</p>`;
+
+  // Remember what was shown so the next refresh can flash what moved.
+  for (const p of [...rA, ...rB]) if (p.locked && p.points !== null && p.points !== undefined) mx.prev.set(p.playerId, p.points);
+
+  for (const sel of body.querySelectorAll('.mx-pick select')) {
+    sel.addEventListener('change', () => {
+      const [s0, s1] = body.querySelectorAll('.mx-pick select');
+      let a = Number(s0.value);
+      let b = Number(s1.value);
+      // Picking the same team on both sides swaps them instead.
+      if (a === b) [a, b] = sel.dataset.side === '0' ? [a, pair[0]] : [pair[1], b];
+      location.hash = `#matchup/${a}-${b}`;
+    });
+  }
+}
+
+/** Reads /api/live, or failing that, a newer published build if one is out. */
+async function refreshMatchupData(week, signal) {
+  if (mx.liveApi) {
+    try {
+      const res = await fetch(`api/live?week=${encodeURIComponent(week)}`, { signal, cache: 'no-store' });
+      const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
+      if (res.ok && isJson) {
+        const body = await res.json();
+        if (body.week === week && body.teams?.length) {
+          mx.live = { at: body.fetchedAt, map: new Map(body.teams.map((t) => [t.teamId, t.roster])) };
+          return;
+        }
+      } else if (!isJson || [400, 404, 503].includes(res.status)) {
+        // Not deployed here (a local server, a preview without the secrets):
+        // stop asking and follow the published data.
+        mx.liveApi = false;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+    }
+  }
+  const { generatedAt } = await loadJson('data/hub.json');
+  if (!generatedAt || generatedAt === (mx.site?.generatedAt ?? state.hub?.generatedAt)) return;
+  const year = state.hub.league.season;
+  const detail = await loadJson(`data/teams-${year}.json`);
+  if (detail?.adviceWeek !== week) return;
+  mx.live = null;
+  mx.site = { generatedAt, map: new Map(detail.teams.map((t) => [t.teamId, t.roster ?? []])) };
+}
+
+async function matchupTick() {
+  mx.timer = null;
+  if (!(currentRoute ?? '').startsWith('matchup/')) return;
+  if (document.visibilityState !== 'visible') {
+    // Pointless to poll a tab nobody is looking at; catch up when it is shown.
+    mx.timer = setTimeout(matchupTick, MATCHUP_IDLE_MS);
+    return;
+  }
+  const week = matchupWeek();
+  mx.abort?.abort();
+  mx.abort = new AbortController();
+  const { signal } = mx.abort;
+  try {
+    const [board] = await Promise.all([
+      fetchScoreboard({ signal }).catch((e) => {
+        if (e.name === 'AbortError') throw e;
+        return mx.board;
+      }),
+      refreshMatchupData(week, signal).catch((e) => {
+        if (e.name === 'AbortError') throw e;
+      }),
+    ]);
+    mx.board = board;
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+  }
+  if (!(currentRoute ?? '').startsWith('matchup/')) return;
+  drawMatchup();
+  const live = mx.board?.games?.some((g) => g.isLive);
+  mx.timer = setTimeout(matchupTick, live ? MATCHUP_LIVE_MS : MATCHUP_IDLE_MS);
+}
+
+function renderMatchup(param) {
+  stopMatchupPolling();
+  const week = matchupWeek();
+  mx.pair = matchupPair(param, matchupGames(week));
+  // Rows flash only for changes seen while watching one matchup.
+  if (param !== mx.lastParam) mx.prev.clear();
+  mx.lastParam = param;
+  drawMatchup();
+  if (!mx.visibilityHooked) {
+    mx.visibilityHooked = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (currentRoute ?? '').startsWith('matchup/')) {
+        stopMatchupPolling();
+        matchupTick();
+      }
+    });
+  }
+  // After show() has recorded this route, which matchupTick checks.
+  if (week && mx.pair) mx.timer = setTimeout(matchupTick, 0);
+}
+
 const RENDERERS = {
   overview: renderOverview,
+  matchup: renderMatchup,
   live: renderLive,
   standings: renderStandings,
   teams: renderTeams,
@@ -2902,10 +3393,12 @@ function show(view, { focus = false, param = null } = {}) {
   // The scoreboard polls ESPN on a timer. Leaving the view must stop it —
   // otherwise it keeps firing forever against a hidden panel.
   if (view !== 'live' && currentRoute?.startsWith('live')) stopLivePolling();
+  if (view !== 'matchup' && currentRoute?.startsWith('matchup')) stopMatchupPolling();
 
   if (routeKey !== currentRoute) {
     try {
-      RENDERERS[view](param === null ? undefined : Number(param));
+      // Matchup routes carry two teams ("#matchup/6-3"); the rest one number.
+      RENDERERS[view](param === null ? undefined : view === 'matchup' ? param : Number(param));
     } catch (error) {
       const body = $(`#view-${view}`)?.querySelector('div[id$="-body"]');
       if (body) {
@@ -2962,6 +3455,8 @@ const NEW_DATA_CHECK_MS = 2 * 60 * 1000;
 
 /** Views where a reload would throw away something the visitor is doing. */
 const NO_AUTO_RELOAD = new Set(['mock', 'board']);
+/** Views that keep their own data current, so a reload would only interrupt. */
+const SELF_REFRESHING = new Set(['matchup']);
 
 /**
  * On game days the data is republished every few minutes, and people leave the
@@ -2980,6 +3475,7 @@ function watchForNewData(loadedAt) {
       const { generatedAt } = await loadJson('data/hub.json');
       if (!generatedAt || generatedAt === loadedAt) return;
       const view = (currentRoute ?? '').split('/')[0];
+      if (SELF_REFRESHING.has(view)) return;
       if (NO_AUTO_RELOAD.has(view)) $('#update-notice').hidden = false;
       else location.reload();
     } catch {
