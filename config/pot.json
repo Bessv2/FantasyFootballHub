@@ -17,24 +17,29 @@
   "currency": "USD",
   "buyIn": 75,
   "_expectedTeamsNote": "How many managers are in the pot. Sets the size of the pot the published payouts are computed from, so it cannot depend on the private member list.",
-  "expectedTeams": 10,
+  "expectedTeams": 9,
   "buyInDueDate": "2026-09-05",
   "payouts": {
     "_note": [
-      "10 x $75 = $750.",
+      "9 x $75 = $675. Ten managers paid in; the one removed mid-season was",
+      "refunded his $75, so the pot is nine buy-ins, not ten.",
       "",
-      "  1st         $350   the season",
+      "  1st         $340   the season",
       "  2nd         $130",
       "  3rd          $75   your buy-in back — third place costs you nothing",
-      "  Challenges  $195   the remainder, $15 a week across 13 weeks",
+      "  Challenges  $130   the remainder, $10 a week across 13 weeks",
       "",
-      "The challenge slot is the remainder on purpose. If an eleventh manager",
-      "joins, the three places stay exactly as announced and the weekly",
-      "challenge grows to $20 — rather than every prize shifting by a few",
-      "dollars and nobody being sure what was agreed."
+      "Before the refund it was 10 x $75 = $750, paying 350 / 130 / 75 with",
+      "$15 a week. To cover the $75, every weekly challenge dropped $5 to $10",
+      "(13 x $5 = $65, spread across everyone who won one) and 1st covered the",
+      "last $10. 2nd and 3rd stay as announced.",
+      "",
+      "The challenge slot is the remainder: $675 - $545 = $130, which splits",
+      "into exactly $10 a week. Keep the four slots adding up to the pot — a",
+      "place amount changed on its own moves every challenge, played or not."
     ],
     "structure": [
-      { "id": "first", "label": "1st Place", "amount": 350, "note": "Champion" },
+      { "id": "first", "label": "1st Place", "amount": 340, "note": "Champion" },
       { "id": "second", "label": "2nd Place", "amount": 130, "note": "Runner-up" },
       { "id": "third", "label": "3rd Place", "amount": 75, "note": "Buy-in back" },
       { "id": "challenges", "label": "Weekly Challenges", "remainder": true, "note": "A random challenge every week, paid in cash" }

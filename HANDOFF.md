@@ -23,7 +23,7 @@ the way they are.
 | Draft | Held Sat 5 Sept 2026 — 150 of 160 slots filled |
 | Trade deadline | 2 Dec 2026 |
 | Managers | 9 of 10 teams claimed; the tenth is ESPN's "CPU Team 1" placeholder |
-| Buy-in | **$75** (was $50). Payouts **350 / 130 / 75** + **$195** funding weekly challenges at $15/wk. |
+| Buy-in | **$75** (was $50). Pot is **9 × $75 = $675**: one manager was removed and refunded, so `expectedTeams` is 9. Payouts **340 / 130 / 75** + **$130** funding weekly challenges at **$10/wk** (were 350 / 130 / 75 + $15/wk; each challenge gave up $5 and 1st gave up $10 to cover the refund). |
 | Money owed | Everyone paid **$50** under the old buy-in. The ledger shows each of them **$25 short** until somebody confirms otherwise — see below. |
 | Season so far | **Week 7 final** (28 Oct 2026). Challenge winners for Weeks 1–7 re-verified by an independent recount of the box scores |
 | Tests | 234, all passing |
