@@ -441,11 +441,11 @@ The public half:
 ```jsonc
 {
   "buyIn": 75,
-  "expectedTeams": 10,
+  "expectedTeams": 9,
   "payouts": {
     "structure": [
-      { "id": "first",      "label": "1st Place",         "amount": 350 },
-      { "id": "second",     "label": "2nd Place",         "amount": 130 },
+      { "id": "first",      "label": "1st Place",         "amount": 300 },
+      { "id": "second",     "label": "2nd Place",         "amount": 105 },
       { "id": "third",      "label": "3rd Place",         "amount": 75  },
       { "id": "challenges", "label": "Weekly Challenges", "remainder": true }
     ]
@@ -461,9 +461,13 @@ A slot can be defined three ways:
 | `"pct": 25` | A share of the pot, rebalances automatically |
 | `"remainder": true` | Whatever is left after the others |
 
-Current league: **10 × $75 = $750**, paying **$350 / $130 / $75** with **$195**
+Current league: **9 × $75 = $675**, paying **$300 / $105 / $75** with **$195**
 funding the weekly challenges — **$15 a week across 13 weeks**. Third place is
 exactly the buy-in back, so finishing third costs you nothing.
+
+The pot started at 10 × $75 = $750 paying $350 / $130 / $75. A manager was
+removed mid-season and refunded, and by then all 13 challenges had been won at
+$15, so the $75 came out of 1st (−$50) and 2nd (−$25).
 
 The remainder slot is the useful part. If an eleventh manager joins, the three
 places stay exactly as announced and the weekly challenge grows from $15 to $20
@@ -474,7 +478,7 @@ absorbs the difference.
 The challenge pot is divided in whole cents with the leftover handed to the
 earliest weeks, so the thirteen weekly amounts add back up to $195 exactly. A
 naive `pot / weeks` drifts, and a ledger that cannot account for six cents is a
-ledger nobody trusts with the other $555.
+ledger nobody trusts with the other $480.
 
 Record payments as they come in:
 

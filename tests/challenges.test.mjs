@@ -511,37 +511,37 @@ describe('the league’s actual payout structure', () => {
     buyIn: 75,
     payouts: {
       structure: [
-        { id: 'first', label: '1st Place', amount: 350 },
-        { id: 'second', label: '2nd Place', amount: 130 },
+        { id: 'first', label: '1st Place', amount: 300 },
+        { id: 'second', label: '2nd Place', amount: 105 },
         { id: 'third', label: '3rd Place', amount: 75 },
         { id: 'challenges', label: 'Weekly Challenges', remainder: true },
       ],
     },
   };
 
-  test('10 x $75 pays 350 / 130 / 75 and leaves 195 for the challenges', () => {
-    const { payouts } = computePayouts(config, 750);
-    assert.deepEqual(payouts.map((p) => p.amount), [350, 130, 75, 195]);
+  test('9 x $75 pays 300 / 105 / 75 and leaves 195 for the challenges', () => {
+    const { payouts } = computePayouts(config, 675);
+    assert.deepEqual(payouts.map((p) => p.amount), [300, 105, 75, 195]);
     assert.equal(
       payouts.reduce((a, p) => a + p.amount, 0),
-      750,
+      675,
       'the four slots must account for the whole pot'
     );
   });
 
   test('third place is exactly the buy-in back', () => {
-    const { payouts } = computePayouts(config, 750);
+    const { payouts } = computePayouts(config, 675);
     assert.equal(payouts.find((p) => p.id === 'third').amount, config.buyIn);
   });
 
-  test('an eleventh manager grows the challenge pot and leaves the places alone', () => {
-    const { payouts } = computePayouts(config, 825);
-    assert.deepEqual(payouts.slice(0, 3).map((p) => p.amount), [350, 130, 75]);
+  test('another manager grows the challenge pot and leaves the places alone', () => {
+    const { payouts } = computePayouts(config, 750);
+    assert.deepEqual(payouts.slice(0, 3).map((p) => p.amount), [300, 105, 75]);
     assert.equal(challengePayout(payouts), 270);
   });
 
-  test('13 weekly challenges out of a 10-team pot are $15 each', () => {
-    const { payouts } = computePayouts(config, 750);
+  test('13 weekly challenges out of the 9-team pot are $15 each', () => {
+    const { payouts } = computePayouts(config, 675);
     const split = splitPot(challengePayout(payouts), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     assert.ok(split.every((w) => w.amount === 15));
   });
