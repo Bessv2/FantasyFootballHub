@@ -193,7 +193,8 @@ season**, and each one pays cash. It replaces the idea of a fixed list of
 season-end awards with something that gives every manager a reason to set a
 lineup in Week 11 whether or not they can still make the playoffs.
 
-Current league: **$195 across 13 weeks = $15 a week.**
+Current league: **$130 across 13 weeks = $10 a week** (it was $15 until a
+refund shrank the pot; see the Money section).
 
 The deck holds 23 challenges. Some are about scoring, some about the specific
 decisions a manager actually makes:
@@ -444,8 +445,8 @@ The public half:
   "expectedTeams": 9,
   "payouts": {
     "structure": [
-      { "id": "first",      "label": "1st Place",         "amount": 300 },
-      { "id": "second",     "label": "2nd Place",         "amount": 105 },
+      { "id": "first",      "label": "1st Place",         "amount": 340 },
+      { "id": "second",     "label": "2nd Place",         "amount": 130 },
       { "id": "third",      "label": "3rd Place",         "amount": 75  },
       { "id": "challenges", "label": "Weekly Challenges", "remainder": true }
     ]
@@ -461,24 +462,25 @@ A slot can be defined three ways:
 | `"pct": 25` | A share of the pot, rebalances automatically |
 | `"remainder": true` | Whatever is left after the others |
 
-Current league: **9 × $75 = $675**, paying **$300 / $105 / $75** with **$195**
-funding the weekly challenges — **$15 a week across 13 weeks**. Third place is
+Current league: **9 × $75 = $675**, paying **$340 / $130 / $75** with **$130**
+funding the weekly challenges — **$10 a week across 13 weeks**. Third place is
 exactly the buy-in back, so finishing third costs you nothing.
 
-The pot started at 10 × $75 = $750 paying $350 / $130 / $75. A manager was
-removed mid-season and refunded, and by then all 13 challenges had been won at
-$15, so the $75 came out of 1st (−$50) and 2nd (−$25).
+The pot started at 10 × $75 = $750, paying $350 / $130 / $75 with $15 a week.
+A manager was removed mid-season and refunded his $75. Every weekly challenge
+dropped $5 to cover it (13 × $5 = $65, shared by everyone who won one), and 1st
+covered the last $10.
 
-The remainder slot is the useful part. If an eleventh manager joins, the three
-places stay exactly as announced and the weekly challenge grows from $15 to $20
-— rather than every prize shifting by a few dollars and nobody being sure what
-was agreed. The site warns if the fixed amounts exceed the pot, or if nothing
+The remainder slot is the useful part. If another manager joins, the three
+places stay exactly as announced and the extra buy-in goes to the weekly
+challenges — rather than every prize shifting by a few dollars and nobody being
+sure what was agreed. The site warns if the fixed amounts exceed the pot, or if nothing
 absorbs the difference.
 
 The challenge pot is divided in whole cents with the leftover handed to the
-earliest weeks, so the thirteen weekly amounts add back up to $195 exactly. A
-naive `pot / weeks` drifts, and a ledger that cannot account for six cents is a
-ledger nobody trusts with the other $480.
+earliest weeks, so the thirteen weekly amounts add back up to the slot exactly.
+A naive `pot / weeks` drifts, and a ledger that cannot account for six cents is
+a ledger nobody trusts with the other $545.
 
 Record payments as they come in:
 
