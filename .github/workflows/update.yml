@@ -17,6 +17,13 @@ name: Update league data
 #   - Without them, or if the upload fails, the commit has no [skip ci] and
 #     Cloudflare builds it as before, but at most once every 30 minutes, which
 #     keeps to roughly the old ~415 builds a month.
+#
+# Game time. GitHub starts scheduled runs late or not at all when it is busy
+# (most of the 5-minute runs below never start), so a run that starts while
+# games are on does not stop after one update: scripts/live-loop.mjs keeps it
+# going, republishing about every minute, until the games are over. Jobs are
+# capped at 6 hours, so it hands over to a fresh run of this workflow before
+# that. The schedule below only has to land once per game window.
 
 on:
   schedule:
@@ -35,6 +42,9 @@ on:
     - cron: '*/5 0-4 * * 1'
     #   Monday 8 PM - midnight     (Tue 01:00-04:55 UTC)
     - cron: '*/5 1-4 * * 2'
+    #   Christmas Day games, noon - midnight
+    - cron: '*/5 17-23 25 12 *'
+    - cron: '*/5 0-4 26 12 *'
     #
     # Every 3 hours the rest of the time, skipping hours a window covers.
     - cron: '0 6-21/3 * * 1,2,5'
@@ -48,9 +58,11 @@ on:
         type: boolean
         default: false
 
-# Needed so the workflow can push its own commit back.
+# contents: push its own commit back. actions: start a fresh run of itself
+# when a game-time loop reaches the 6-hour job limit.
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: update-league-data
@@ -59,7 +71,9 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Most runs take a minute. During games the last step stays on for up to
+    # 5½ hours (see live-loop.mjs).
+    timeout-minutes: 350
 
     steps:
       - name: Check out
@@ -175,6 +189,16 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Published: $MSG ($MODE)"
+
+      - name: Keep the site current while games are on
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: fantasyfootballhub
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/live-loop.mjs
 
       - name: Summary
         if: always()
