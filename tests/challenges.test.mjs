@@ -305,6 +305,17 @@ describe('challenge scoring', () => {
     assert.equal(out.winner.detail, 'lost by just 0.1');
   });
 
+  test('Sitting On A Gold Mine only counts teams that lost', () => {
+    // A winner with more on the bench must not take it.
+    const out = resolve('benchWarmer', [
+      row(1, 1, 99.72, { result: 'WIN', opponentScore: 97.64, benchPoints: 35 }),
+      row(5, 1, 112.22, { result: 'LOSS', opponentScore: 112.4, benchPoints: 29.3 }),
+      row(3, 1, 97.64, { result: 'LOSS', opponentScore: 99.72, benchPoints: 21.3 }),
+    ]);
+    assert.equal(out.winner.teamId, 5);
+    assert.equal(out.winner.detail, '29.3 points benched');
+  });
+
   test('Price Is Right busts anyone over 100', () => {
     // Team 2 scores highest but goes over, so 99.5 beats it.
     const out = resolve('closestTo100', [row(1, 1, 99.5), row(2, 1, 140), row(3, 1, 80)]);

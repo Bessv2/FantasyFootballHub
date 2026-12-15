@@ -18,6 +18,10 @@
  * finalist's roster could have started that week. `manualScores` in the config
  * overrides any score, for the commissioner to correct by hand.
  *
+ * ESPN only fills in a week's team scores once it finalises the week, early
+ * on the Tuesday. Until then the bracket shows the live score: the points the
+ * team's starters have so far (liveRosterScore), never final.
+ *
  * Ties go to the higher seed.
  */
 
@@ -42,6 +46,14 @@ export function bestBallScore(roster, startingSlots) {
   const active = (roster ?? []).filter((p) => p.slotId !== 21);
   if (!active.length) return null;
   return round2(optimalLineup(active, startingSlots).points);
+}
+
+/**
+ * A team's score so far this week: the points of the players in its starting
+ * lineup. A starter whose game has not kicked off has null points and adds 0.
+ */
+export function liveRosterScore(roster) {
+  return round2((roster ?? []).reduce((sum, p) => sum + (p.started && Number.isFinite(p.points) ? p.points : 0), 0));
 }
 
 /**

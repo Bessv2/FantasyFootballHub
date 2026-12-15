@@ -6,7 +6,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeBracket, seedTeams, bestBallScore } from '../scripts/lib/bracket.mjs';
+import { computeBracket, seedTeams, bestBallScore, liveRosterScore } from '../scripts/lib/bracket.mjs';
 
 // Final 2026 regular-season order (team ids), CPU Team 1 (id 9) 4th.
 const ORDER = [8, 2, 5, 9, 1, 10, 4, 7, 6, 3];
@@ -83,6 +83,17 @@ describe('advancing', () => {
     const b = computeBracket({ config: manual, standings, scoreOf: () => ({ score: 1, final: false }) });
     assert.equal(g(b, 'playin').winner, 3);
   });
+});
+
+test('live score: starters only, and a starter yet to play adds nothing', () => {
+  const roster = [
+    { playerId: 1, started: true, points: 21.4 },
+    { playerId: 2, started: true, points: null }, // game not kicked off
+    { playerId: 3, started: true, points: 9.06 },
+    { playerId: 4, started: false, points: 30 }, // bench
+  ];
+  assert.equal(liveRosterScore(roster), 30.46);
+  assert.equal(liveRosterScore([]), 0);
 });
 
 test('best ball: the best legal lineup, IR left out', () => {

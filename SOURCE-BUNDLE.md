@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `56f7f8b` (2026-12-15 00:41:25 +0000)
-- **Generated:** 2026-12-15T01:52:13.700Z
+- **Commit:** `ea243ce` (2026-12-15 04:18:36 +0000)
+- **Generated:** 2026-12-15T04:22:14.046Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -2398,8 +2398,8 @@ export const CHALLENGE_DECK = [
   challenge(
     'benchWarmer',
     'Sitting On A Gold Mine',
-    'Most points left on the bench. A prize for the worst decision of the week.',
-    (row) => row.benchPoints,
+    'Most points left on the bench by a team that lost its matchup.',
+    (row) => (row.result === 'LOSS' ? row.benchPoints : null),
     (row) => `${row.benchPoints} points benched`
   ),
 
@@ -6370,7 +6370,7 @@ main().catch((error) => {
 
 ### `scripts/build.mjs`
 
-*796 lines*
+*803 lines*
 
 ```javascript
 /**
@@ -6410,7 +6410,7 @@ import { buildBigBoard } from './lib/bigboard.mjs';
 import { computePlayoffOdds } from './lib/odds.mjs';
 import { attributeTrades } from './lib/trades.mjs';
 import { buildRecaps, completedWeeks } from './lib/recap.mjs';
-import { computeBracket, bestBallScore } from './lib/bracket.mjs';
+import { computeBracket, bestBallScore, liveRosterScore } from './lib/bracket.mjs';
 import { buildHeadToHead, headToHeadFor, managerIdOf, publicManagerKey } from './lib/h2h.mjs';
 
 const ROOT = projectRoot();
@@ -6549,6 +6549,11 @@ function buildBracket(season, teamWeeks, standings, config) {
   const roundOf = new Map((config.rounds ?? []).map((r) => [r.week, r]));
   const slots = season.league.startingSlots;
   const now = Date.now();
+  // ESPN leaves the week being played out of the box scores until it
+  // finalises it (early Tuesday), so its score so far comes from the current
+  // rosters, once any player's game has kicked off.
+  const live = season.currentRosters ?? {};
+  const liveWeek = Object.values(live).some((r) => r.some((p) => p.locked)) ? season.adviceWeek : null;
 
   const scoreOf = (week, teamId) => {
     const extra = season.extraRosters?.[week];
@@ -6559,7 +6564,9 @@ function buildBracket(season, teamWeeks, standings, config) {
       return { score: bestBallScore(roster, slots), final: Number.isFinite(finalAfter) && now >= finalAfter };
     }
     const row = rowOf.get(`${week}:${teamId}`);
-    return row ? { score: row.score, final: settled.has(week) } : null;
+    if (row) return { score: row.score, final: settled.has(week) };
+    if (week === liveWeek && live[teamId]) return { score: liveRosterScore(live[teamId]), final: false };
+    return null;
   };
 
   const teamInfo = new Map(season.teams.map((t) => [t.id, { teamName: t.name, managerName: t.managerName, logo: t.logo }]));
@@ -14789,7 +14796,7 @@ describe('challengePayoutStatus', () => {
 
 ### `tests/challenges.test.mjs`
 
-*577 lines*
+*588 lines*
 
 ```javascript
 /**
@@ -15097,6 +15104,17 @@ describe('challenge scoring', () => {
     ]);
     assert.equal(out.winner.teamId, 2);
     assert.equal(out.winner.detail, 'lost by just 0.1');
+  });
+
+  test('Sitting On A Gold Mine only counts teams that lost', () => {
+    // A winner with more on the bench must not take it.
+    const out = resolve('benchWarmer', [
+      row(1, 1, 99.72, { result: 'WIN', opponentScore: 97.64, benchPoints: 35 }),
+      row(5, 1, 112.22, { result: 'LOSS', opponentScore: 112.4, benchPoints: 29.3 }),
+      row(3, 1, 97.64, { result: 'LOSS', opponentScore: 99.72, benchPoints: 21.3 }),
+    ]);
+    assert.equal(out.winner.teamId, 5);
+    assert.equal(out.winner.detail, '29.3 points benched');
   });
 
   test('Price Is Right busts anyone over 100', () => {
@@ -17029,4 +17047,4 @@ jobs:
 
 ---
 
-*47 files, 16,686 lines.*
+*47 files, 16,704 lines.*
