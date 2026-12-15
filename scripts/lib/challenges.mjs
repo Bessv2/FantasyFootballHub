@@ -163,8 +163,8 @@ export const CHALLENGE_DECK = [
   challenge(
     'benchWarmer',
     'Sitting On A Gold Mine',
-    'Most points left on the bench. A prize for the worst decision of the week.',
-    (row) => row.benchPoints,
+    'Most points left on the bench by a team that lost its matchup.',
+    (row) => (row.result === 'LOSS' ? row.benchPoints : null),
     (row) => `${row.benchPoints} points benched`
   ),
 

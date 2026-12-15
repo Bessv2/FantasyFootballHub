@@ -234,7 +234,7 @@ decisions a manager actually makes:
 | --- | --- |
 | **Top Gun** | Most points scored this week |
 | **Price Is Right** | Closest to 100 without going over — bust and you're out |
-| **Sitting On A Gold Mine** | Most points left on the bench |
+| **Sitting On A Gold Mine** | Most points left on the bench by a team that lost |
 | **Robbed** | Highest score that still lost |
 | **Stole One** | Lowest score that still won |
 | **Gunslinger / Ground Game / Hands Team / …** | Best started player at one position |

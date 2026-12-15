@@ -35,7 +35,7 @@ import { buildBigBoard } from './lib/bigboard.mjs';
 import { computePlayoffOdds } from './lib/odds.mjs';
 import { attributeTrades } from './lib/trades.mjs';
 import { buildRecaps, completedWeeks } from './lib/recap.mjs';
-import { computeBracket, bestBallScore } from './lib/bracket.mjs';
+import { computeBracket, bestBallScore, liveRosterScore } from './lib/bracket.mjs';
 import { buildHeadToHead, headToHeadFor, managerIdOf, publicManagerKey } from './lib/h2h.mjs';
 
 const ROOT = projectRoot();
@@ -174,6 +174,11 @@ function buildBracket(season, teamWeeks, standings, config) {
   const roundOf = new Map((config.rounds ?? []).map((r) => [r.week, r]));
   const slots = season.league.startingSlots;
   const now = Date.now();
+  // ESPN leaves the week being played out of the box scores until it
+  // finalises it (early Tuesday), so its score so far comes from the current
+  // rosters, once any player's game has kicked off.
+  const live = season.currentRosters ?? {};
+  const liveWeek = Object.values(live).some((r) => r.some((p) => p.locked)) ? season.adviceWeek : null;
 
   const scoreOf = (week, teamId) => {
     const extra = season.extraRosters?.[week];
@@ -184,7 +189,9 @@ function buildBracket(season, teamWeeks, standings, config) {
       return { score: bestBallScore(roster, slots), final: Number.isFinite(finalAfter) && now >= finalAfter };
     }
     const row = rowOf.get(`${week}:${teamId}`);
-    return row ? { score: row.score, final: settled.has(week) } : null;
+    if (row) return { score: row.score, final: settled.has(week) };
+    if (week === liveWeek && live[teamId]) return { score: liveRosterScore(live[teamId]), final: false };
+    return null;
   };
 
   const teamInfo = new Map(season.teams.map((t) => [t.id, { teamName: t.name, managerName: t.managerName, logo: t.logo }]));
