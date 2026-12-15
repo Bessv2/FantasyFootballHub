@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `944872b` (2026-12-11 03:16:56 +0000)
-- **Generated:** 2026-12-11T05:41:46.301Z
+- **Commit:** `56f7f8b` (2026-12-15 00:41:25 +0000)
+- **Generated:** 2026-12-15T01:52:13.700Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -5951,7 +5951,7 @@ main().catch((error) => {
 
 ### `scripts/fetch.mjs`
 
-*395 lines*
+*413 lines*
 
 ```javascript
 /**
@@ -5962,6 +5962,7 @@ main().catch((error) => {
  *
  *   node scripts/fetch.mjs
  *   node scripts/fetch.mjs --force
+ *   node scripts/fetch.mjs --live    only what moves during a game (see LIVE)
  *   node scripts/fetch.mjs --season 2025
  */
 
@@ -5985,6 +5986,14 @@ const RAW = path.join(ROOT, 'data', 'raw');
 
 const args = process.argv.slice(2);
 const FORCE = args.includes('--force');
+/**
+ * --live: the quick refresh the game-time loop (scripts/live-loop.mjs) runs
+ * every minute or so. Only what moves while games are on: the league views,
+ * this week's box score, the schedule and the rosters. Draft, transactions,
+ * activity, the player pool, the draft pool, free agents and news keep what
+ * the last full fetch saved, which the loop repeats every 15 minutes.
+ */
+const LIVE = args.includes('--live') && !FORCE;
 const seasonFlag = args.indexOf('--season');
 const ONLY_SEASON = seasonFlag >= 0 ? Number(args[seasonFlag + 1]) : null;
 
@@ -6043,7 +6052,8 @@ async function fetchSeason(client, season) {
   // ESPN pre-builds the full draft board before anyone picks, so a non-empty
   // `picks` array does NOT mean the draft happened. Unfilled slots carry
   // playerId -1. Count real selections, not slots.
-  try {
+  if (LIVE) log('  draft: kept from the last full fetch');
+  else try {
     const draft = await client.getView(season, ['mDraftDetail']);
     await writeJson(path.join(dir, 'draft.json'), draft);
     const allPicks = draft.draftDetail?.picks ?? [];
@@ -6068,43 +6078,47 @@ async function fetchSeason(client, season) {
   // number. Ask for every week from the first to the current one and merge,
   // so the whole season is kept and each move keeps the week ESPN filed it
   // under. The range grows on its own as the season moves on.
-  const firstPeriod = status.firstScoringPeriod ?? 1;
-  const allTransactions = new Map();
-  let weeksFetched = 0;
-  const failedWeeks = new Set();
-  for (let week = firstPeriod; week <= lastPlayed; week += 1) {
-    try {
-      const page = await client.getView(season, ['mTransactions2'], {
-        params: { scoringPeriodId: week },
-        filter: { transactions: { filterType: { value: ['FREEAGENT', 'WAIVER', 'WAIVER_ERROR'] } } },
-      });
-      weeksFetched += 1;
-      for (const tx of page.transactions ?? []) {
-        // The period asked for is the authority when ESPN leaves it off.
-        allTransactions.set(tx.id, { ...tx, scoringPeriodId: tx.scoringPeriodId ?? week });
+  if (LIVE) log('  transactions: kept from the last full fetch');
+  else {
+    const firstPeriod = status.firstScoringPeriod ?? 1;
+    const allTransactions = new Map();
+    let weeksFetched = 0;
+    const failedWeeks = new Set();
+    for (let week = firstPeriod; week <= lastPlayed; week += 1) {
+      try {
+        const page = await client.getView(season, ['mTransactions2'], {
+          params: { scoringPeriodId: week },
+          filter: { transactions: { filterType: { value: ['FREEAGENT', 'WAIVER', 'WAIVER_ERROR'] } } },
+        });
+        weeksFetched += 1;
+        for (const tx of page.transactions ?? []) {
+          // The period asked for is the authority when ESPN leaves it off.
+          allTransactions.set(tx.id, { ...tx, scoringPeriodId: tx.scoringPeriodId ?? week });
+        }
+      } catch (error) {
+        failedWeeks.add(week);
+        log(`  transactions week ${week}: unavailable (${error.message})`);
       }
-    } catch (error) {
-      failedWeeks.add(week);
-      log(`  transactions week ${week}: unavailable (${error.message})`);
+      await sleep(POLITE_DELAY_MS);
     }
-    await sleep(POLITE_DELAY_MS);
-  }
-  // A week that failed this run keeps what the last good run saved for it,
-  // and a run where every request failed leaves the file alone entirely.
-  const txFile = path.join(dir, 'transactions.json');
-  if (failedWeeks.size) {
-    const previous = (await readJsonIfExists(txFile))?.transactions ?? [];
-    for (const tx of previous) {
-      if (failedWeeks.has(tx.scoringPeriodId) && !allTransactions.has(tx.id)) allTransactions.set(tx.id, tx);
+    // A week that failed this run keeps what the last good run saved for it,
+    // and a run where every request failed leaves the file alone entirely.
+    const txFile = path.join(dir, 'transactions.json');
+    if (failedWeeks.size) {
+      const previous = (await readJsonIfExists(txFile))?.transactions ?? [];
+      for (const tx of previous) {
+        if (failedWeeks.has(tx.scoringPeriodId) && !allTransactions.has(tx.id)) allTransactions.set(tx.id, tx);
+      }
     }
+    if (weeksFetched > 0) {
+      await writeJson(txFile, { transactions: [...allTransactions.values()] });
+    }
+    log(`  transactions: ${allTransactions.size} across weeks ${firstPeriod}–${lastPlayed}`);
   }
-  if (weeksFetched > 0) {
-    await writeJson(txFile, { transactions: [...allTransactions.values()] });
-  }
-  log(`  transactions: ${allTransactions.size} across weeks ${firstPeriod}–${lastPlayed}`);
 
   // ---- Activity feed (where trade detail actually lives) -----------------
-  try {
+  if (LIVE) log('  activity: kept from the last full fetch');
+  else try {
     const activity = await client.getActivity(season);
     await writeJson(path.join(dir, 'activity.json'), activity);
     log(`  activity: ${activity.topics?.length ?? 0} topics`);
@@ -6118,7 +6132,8 @@ async function fetchSeason(client, season) {
   // rosters carry full player objects, but only for players who were rostered
   // during a week we fetched — a player drafted and cut before week 1 would
   // otherwise show up as "Player 3139477". This fills that gap.
-  try {
+  if (LIVE) log('  players: kept from the last full fetch');
+  else try {
     const players = await client.getPlayers(season);
     await writeJson(path.join(dir, 'players.json'), players);
     log(`  players: ${Array.isArray(players) ? players.length : 0}`);
@@ -6218,7 +6233,8 @@ async function fetchSeason(client, season) {
   // ---- Draft pool (for the mock draft) -----------------------------------
   // Ranked for THIS league's format. Josh Allen is SUPERFLEX #1 but PPR #36 —
   // a board built with the wrong rankType is one nobody here would draft from.
-  try {
+  if (LIVE) log('  draft pool: kept from the last full fetch');
+  else try {
     const rankType = core.settings?.rosterSettings?.lineupSlotCounts?.['7'] > 0 ? 'SUPERFLEX' : 'PPR';
     const pool = await client.getDraftPool(season, { limit: 600, rankType });
     await writeJson(path.join(dir, 'draftpool.json'), { rankType, ...pool });
@@ -6228,7 +6244,8 @@ async function fetchSeason(client, season) {
   }
   await sleep(POLITE_DELAY_MS);
 
-  try {
+  if (LIVE) log('  free agents: kept from the last full fetch');
+  else try {
     const fa = await client.getFreeAgents(season, adviceWeek);
     await writeJson(path.join(dir, "freeagents.json"), { adviceWeek, ...fa });
     log(`  free agents: ${fa.players?.length ?? 0}`);
@@ -6246,7 +6263,8 @@ async function fetchSeason(client, season) {
   // Entirely optional. Every failure mode here — endpoint moved, rate limited,
   // offline — degrades to a card with stats and injury status and no news,
   // which is why nothing in this block throws.
-  try {
+  if (LIVE) log('  player news: kept from the last full fetch');
+  else try {
     const newsIds = new Set();
     for (const entry of (await readJsonIfExists(path.join(dir, 'draftpool.json')))?.players ?? []) {
       const id = entry?.player?.id;
@@ -16757,7 +16775,7 @@ Daily GitHub Actions run: fetch, build, test, commit only on change.
 
 ### `.github/workflows/update.yml`
 
-*195 lines*
+*219 lines*
 
 ```yaml
 name: Update league data
@@ -16779,6 +16797,13 @@ name: Update league data
 #   - Without them, or if the upload fails, the commit has no [skip ci] and
 #     Cloudflare builds it as before, but at most once every 30 minutes, which
 #     keeps to roughly the old ~415 builds a month.
+#
+# Game time. GitHub starts scheduled runs late or not at all when it is busy
+# (most of the 5-minute runs below never start), so a run that starts while
+# games are on does not stop after one update: scripts/live-loop.mjs keeps it
+# going, republishing about every minute, until the games are over. Jobs are
+# capped at 6 hours, so it hands over to a fresh run of this workflow before
+# that. The schedule below only has to land once per game window.
 
 on:
   schedule:
@@ -16797,6 +16822,9 @@ on:
     - cron: '*/5 0-4 * * 1'
     #   Monday 8 PM - midnight     (Tue 01:00-04:55 UTC)
     - cron: '*/5 1-4 * * 2'
+    #   Christmas Day games, noon - midnight
+    - cron: '*/5 17-23 25 12 *'
+    - cron: '*/5 0-4 26 12 *'
     #
     # Every 3 hours the rest of the time, skipping hours a window covers.
     - cron: '0 6-21/3 * * 1,2,5'
@@ -16810,9 +16838,11 @@ on:
         type: boolean
         default: false
 
-# Needed so the workflow can push its own commit back.
+# contents: push its own commit back. actions: start a fresh run of itself
+# when a game-time loop reaches the 6-hour job limit.
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: update-league-data
@@ -16821,7 +16851,9 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Most runs take a minute. During games the last step stays on for up to
+    # 5½ hours (see live-loop.mjs).
+    timeout-minutes: 350
 
     steps:
       - name: Check out
@@ -16938,6 +16970,16 @@ jobs:
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Published: $MSG ($MODE)"
 
+      - name: Keep the site current while games are on
+        env:
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: fantasyfootballhub
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/live-loop.mjs
+
       - name: Summary
         if: always()
         run: |
@@ -16987,4 +17029,4 @@ jobs:
 
 ---
 
-*47 files, 16,644 lines.*
+*47 files, 16,686 lines.*

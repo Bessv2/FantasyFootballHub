@@ -58,7 +58,7 @@ carrying it, and a link to ESPN's Gamecast. Set your team once (Teams → yours 
 field**, starters in bold.
 
 This is the one panel that does **not** come from the build. Scores move by the
-minute and the build runs every 5 minutes at most, so a "live" panel refreshed on that
+minute and the site republishes about once a minute at best, so a "live" panel refreshed on that
 cadence would be worse than none. ESPN's public scoreboard sends
 `Access-Control-Allow-Origin: *`, so the page calls it directly and re-polls
 every 45 seconds — but only while a game is actually in progress, only while the
@@ -105,8 +105,8 @@ own secrets, which you add once:
 3. They take effect on the next deployment, which the next update run makes.
 
 Until then, or if ESPN or the function fails, the page says so and follows the
-published data instead, which moves with each build (every 5 minutes during
-games). If you change the cookies in GitHub, change them here too.
+published data instead, which moves with each publish (about every minute
+during games; see Automation). If you change the cookies in GitHub, change them here too.
 
 ## Big Board
 
@@ -564,6 +564,27 @@ otherwise. It fetches, rebuilds, runs the tests, and publishes **only when
 something actually changed**. An open page checks for new data every 2 minutes
 and reloads itself (except on the mock draft and big board, which show a
 Reload button instead).
+
+**During games a run stays on.** GitHub starts scheduled runs late or not at
+all when it is busy; on recent game days almost none of the 5-minute runs
+started. So the last step, `scripts/live-loop.mjs`, keeps a run going while
+ESPN's public scoreboard shows a game in progress (or one kicking off within
+two hours):
+
+- about **every minute** while a game is live (every 5 minutes before
+  kickoff) it fetches what moves during a game (`fetch.mjs --live`: rosters,
+  scores, matchups), rebuilds, and uploads the site straight to Cloudflare if
+  anything changed;
+- every **15 minutes** it does a full fetch and commits the data, so git keeps
+  the record;
+- it picks up anything merged to `main` while it runs, and runs the tests
+  before publishing it;
+- 20 minutes after the last game ends it stops. Jobs are capped at 6 hours,
+  so after 5½ it starts a fresh run of the workflow and hands over.
+
+So the schedule only has to land once per game window. The loop needs the
+Cloudflare secrets below; without them it does nothing, because every publish
+would be a Git build.
 
 Publishing has two modes, because Cloudflare Pages' free plan allows only 500
 Git builds a month and 5-minute updates would need about 1,100:
