@@ -123,4 +123,23 @@ describe('buildRecaps', () => {
     const live = { ...season, weeks: [season.weeks[0], { week: 2, played: true, matchups: [{ winner: 'HOME' }, { winner: 'UNDECIDED' }] }] };
     assert.deepEqual(completedWeeks(live), [1]);
   });
+
+  test('playoff weeks get no recap: the bracket is hosted on the site', () => {
+    const withPlayoffs = { ...season, league: { regularSeasonWeeks: 1 } };
+    assert.deepEqual(buildRecaps(withPlayoffs, { teamWeeks, challengeWeeks }).map((r) => r.week), [1]);
+  });
+
+  test('a playoff bye, which ESPN never decides, does not hold a week open', () => {
+    const bye = (teamId) => ({ winner: 'UNDECIDED', home: { teamId, score: 110 }, away: null });
+    const playoffs = {
+      ...season,
+      weeks: [
+        season.weeks[0],
+        { week: 2, played: true, matchups: [bye(1), { winner: 'AWAY', home: { teamId: 2 }, away: { teamId: 3 } }, bye(4)] },
+      ],
+    };
+    assert.deepEqual(completedWeeks(playoffs), [1, 2]);
+    playoffs.weeks[1].matchups[1].winner = 'UNDECIDED';
+    assert.deepEqual(completedWeeks(playoffs), [1], 'the real game is still undecided');
+  });
 });
