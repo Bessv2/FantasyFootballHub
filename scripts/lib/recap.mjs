@@ -188,19 +188,29 @@ export function buildWeeklyRecap(season, week, { teamWeeks, challengeWeeks = [] 
  * Weeks whose results are final. The newest played week is left out while any
  * of its matchups is still UNDECIDED — a recap of Thursday night's partial
  * scores would crown the wrong top score.
+ *
+ * A playoff bye (one team, no opponent) is never decided: ESPN leaves it
+ * UNDECIDED for good. It has no result to wait for, so it is not counted.
  */
 export function completedWeeks(season) {
   const played = season.weeks.filter((w) => w.played);
   const latest = played.length ? Math.max(...played.map((w) => w.week)) : 0;
+  const isBye = (m) => Boolean(m.home) !== Boolean(m.away);
   return played
-    .filter((w) => w.week < latest || w.matchups.every((m) => m.winner !== 'UNDECIDED'))
+    .filter((w) => w.week < latest || w.matchups.every((m) => isBye(m) || m.winner !== 'UNDECIDED'))
     .map((w) => w.week);
 }
 
-/** Every completed week's recap, newest first. */
+/**
+ * Every completed regular-season week's recap, newest first. Playoff weeks
+ * have none: the league's bracket is hosted on the site, and ESPN's own
+ * playoff pairings, which a recap would describe, are not league games.
+ */
 export function buildRecaps(season, ctx = {}) {
   const teamWeeks = ctx.teamWeeks ?? buildTeamWeeks(season);
+  const lastRegular = season.league?.regularSeasonWeeks ?? Infinity;
   return completedWeeks(season)
+    .filter((week) => week <= lastRegular)
     .sort((a, b) => b - a)
     .map((week) => buildWeeklyRecap(season, week, { ...ctx, teamWeeks }))
     .filter((r) => r.items.length);

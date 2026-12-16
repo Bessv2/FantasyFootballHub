@@ -2,8 +2,8 @@
 
 Every source file in one place, for reading or for handing to a fresh session.
 
-- **Commit:** `ea243ce` (2026-12-15 04:18:36 +0000)
-- **Generated:** 2026-12-15T04:22:14.046Z
+- **Commit:** `19ea602` (2026-12-16 20:45:13 +0000)
+- **Generated:** 2026-12-16T22:08:13.993Z
 - **WARNING:** the working tree had uncommitted changes when this was generated, so this may not match any commit.
 - **Regenerate with:** `npm run bundle`
 
@@ -4833,7 +4833,7 @@ export function attributeTrades(season) {
 
 ### `scripts/lib/recap.mjs`
 
-*208 lines*
+*218 lines*
 
 ```javascript
 /**
@@ -5026,19 +5026,29 @@ export function buildWeeklyRecap(season, week, { teamWeeks, challengeWeeks = [] 
  * Weeks whose results are final. The newest played week is left out while any
  * of its matchups is still UNDECIDED — a recap of Thursday night's partial
  * scores would crown the wrong top score.
+ *
+ * A playoff bye (one team, no opponent) is never decided: ESPN leaves it
+ * UNDECIDED for good. It has no result to wait for, so it is not counted.
  */
 export function completedWeeks(season) {
   const played = season.weeks.filter((w) => w.played);
   const latest = played.length ? Math.max(...played.map((w) => w.week)) : 0;
+  const isBye = (m) => Boolean(m.home) !== Boolean(m.away);
   return played
-    .filter((w) => w.week < latest || w.matchups.every((m) => m.winner !== 'UNDECIDED'))
+    .filter((w) => w.week < latest || w.matchups.every((m) => isBye(m) || m.winner !== 'UNDECIDED'))
     .map((w) => w.week);
 }
 
-/** Every completed week's recap, newest first. */
+/**
+ * Every completed regular-season week's recap, newest first. Playoff weeks
+ * have none: the league's bracket is hosted on the site, and ESPN's own
+ * playoff pairings, which a recap would describe, are not league games.
+ */
 export function buildRecaps(season, ctx = {}) {
   const teamWeeks = ctx.teamWeeks ?? buildTeamWeeks(season);
+  const lastRegular = season.league?.regularSeasonWeeks ?? Infinity;
   return completedWeeks(season)
+    .filter((week) => week <= lastRegular)
     .sort((a, b) => b - a)
     .map((week) => buildWeeklyRecap(season, week, { ...ctx, teamWeeks }))
     .filter((r) => r.items.length);
@@ -6370,7 +6380,7 @@ main().catch((error) => {
 
 ### `scripts/build.mjs`
 
-*803 lines*
+*821 lines*
 
 ```javascript
 /**
@@ -6529,7 +6539,7 @@ function buildSeason(raw, moneyConfig, playoffsConfig = null) {
   // Templated "Week N in review" lines; no model, no network. See lib/recap.mjs.
   const recaps = buildRecaps(season, { teamWeeks, challengeWeeks: challenges.weeks });
 
-  const teamDetail = buildTeamDetail(season, teamStats, teamWeeks, standings, draft);
+  const teamDetail = buildTeamDetail(season, teamStats, teamWeeks, standings, draft, bracket);
 
   return {
     season, teamWeeks, teamStats, standings, power, prizes,
@@ -6656,7 +6666,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
  * Built per team at build time so the site can deep-link straight to it without
  * shipping the whole league's roster history to every visitor.
  */
-function buildTeamDetail(season, teamStats, teamWeeks, standings, draft) {
+function buildTeamDetail(season, teamStats, teamWeeks, standings, draft, bracket = null) {
   const slots = season.league.startingSlots;
 
   // Each player's scored weeks this season, which set how widely the lineup
@@ -6676,12 +6686,22 @@ function buildTeamDetail(season, teamStats, teamWeeks, standings, draft) {
       .flatMap((side) => side?.roster ?? [])
   );
 
-  // Who each team plays in the week being advised on, from the full schedule.
+  // Who each team plays in the week being advised on: the league's own bracket
+  // game in the playoffs (ESPN's pairings then are not league games),
+  // otherwise ESPN's schedule.
   const opponentOf = new Map();
-  for (const g of season.schedule ?? []) {
-    if (g.week !== season.adviceWeek || g.homeTeamId == null || g.awayTeamId == null) continue;
-    opponentOf.set(g.homeTeamId, g.awayTeamId);
-    opponentOf.set(g.awayTeamId, g.homeTeamId);
+  const pair = (a, b) => {
+    opponentOf.set(a, b);
+    opponentOf.set(b, a);
+  };
+  const bracketGames = (bracket?.games ?? []).filter((g) => g.week === season.adviceWeek);
+  if (bracketGames.length) {
+    for (const g of bracketGames) if (g.a && g.b) pair(g.a.teamId, g.b.teamId);
+  } else {
+    for (const g of season.schedule ?? []) {
+      if (g.week !== season.adviceWeek || g.homeTeamId == null || g.awayTeamId == null) continue;
+      pair(g.homeTeamId, g.awayTeamId);
+    }
   }
 
   return season.teams
@@ -6948,7 +6968,15 @@ async function main() {
   // Matched on ESPN owner ids (SWIDs), which must never be published — so each
   // id is swapped for an opaque, league-salted key right here, before anything
   // reaches a team page. The SWID scan below would fail the build otherwise.
-  const h2h = buildHeadToHead(built.map((b) => ({ year: b.year, season: b.season, teamWeeks: b.teamWeeks })));
+  // A season whose playoffs the site hosts (b.bracket) keeps only its regular
+  // season here: ESPN's own playoff pairings that year are not league games.
+  const h2h = buildHeadToHead(
+    built.map((b) => ({
+      year: b.year,
+      season: b.season,
+      teamWeeks: b.bracket ? b.teamWeeks.filter((r) => r.week <= b.season.league.regularSeasonWeeks) : b.teamWeeks,
+    }))
+  );
   const keyOf = (managerId) => publicManagerKey(managerId, String(config.leagueId ?? current.season.league.id));
   for (const b of built) {
     for (const detail of b.teamDetail) {
@@ -16224,7 +16252,7 @@ describe('attributeTrades', () => {
 
 ### `tests/recap.test.mjs`
 
-*127 lines*
+*146 lines*
 
 ```javascript
 /**
@@ -16351,6 +16379,25 @@ describe('buildRecaps', () => {
   test('a week still being played is left out', () => {
     const live = { ...season, weeks: [season.weeks[0], { week: 2, played: true, matchups: [{ winner: 'HOME' }, { winner: 'UNDECIDED' }] }] };
     assert.deepEqual(completedWeeks(live), [1]);
+  });
+
+  test('playoff weeks get no recap: the bracket is hosted on the site', () => {
+    const withPlayoffs = { ...season, league: { regularSeasonWeeks: 1 } };
+    assert.deepEqual(buildRecaps(withPlayoffs, { teamWeeks, challengeWeeks }).map((r) => r.week), [1]);
+  });
+
+  test('a playoff bye, which ESPN never decides, does not hold a week open', () => {
+    const bye = (teamId) => ({ winner: 'UNDECIDED', home: { teamId, score: 110 }, away: null });
+    const playoffs = {
+      ...season,
+      weeks: [
+        season.weeks[0],
+        { week: 2, played: true, matchups: [bye(1), { winner: 'AWAY', home: { teamId: 2 }, away: { teamId: 3 } }, bye(4)] },
+      ],
+    };
+    assert.deepEqual(completedWeeks(playoffs), [1, 2]);
+    playoffs.weeks[1].matchups[1].winner = 'UNDECIDED';
+    assert.deepEqual(completedWeeks(playoffs), [1], 'the real game is still undecided');
   });
 });
 ```
@@ -17047,4 +17094,4 @@ jobs:
 
 ---
 
-*47 files, 16,704 lines.*
+*47 files, 16,751 lines.*

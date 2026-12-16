@@ -154,7 +154,7 @@ function buildSeason(raw, moneyConfig, playoffsConfig = null) {
   // Templated "Week N in review" lines; no model, no network. See lib/recap.mjs.
   const recaps = buildRecaps(season, { teamWeeks, challengeWeeks: challenges.weeks });
 
-  const teamDetail = buildTeamDetail(season, teamStats, teamWeeks, standings, draft);
+  const teamDetail = buildTeamDetail(season, teamStats, teamWeeks, standings, draft, bracket);
 
   return {
     season, teamWeeks, teamStats, standings, power, prizes,
@@ -281,7 +281,7 @@ function buildChallenges(season, teamStats, teamWeeks, moneyConfig) {
  * Built per team at build time so the site can deep-link straight to it without
  * shipping the whole league's roster history to every visitor.
  */
-function buildTeamDetail(season, teamStats, teamWeeks, standings, draft) {
+function buildTeamDetail(season, teamStats, teamWeeks, standings, draft, bracket = null) {
   const slots = season.league.startingSlots;
 
   // Each player's scored weeks this season, which set how widely the lineup
@@ -301,12 +301,22 @@ function buildTeamDetail(season, teamStats, teamWeeks, standings, draft) {
       .flatMap((side) => side?.roster ?? [])
   );
 
-  // Who each team plays in the week being advised on, from the full schedule.
+  // Who each team plays in the week being advised on: the league's own bracket
+  // game in the playoffs (ESPN's pairings then are not league games),
+  // otherwise ESPN's schedule.
   const opponentOf = new Map();
-  for (const g of season.schedule ?? []) {
-    if (g.week !== season.adviceWeek || g.homeTeamId == null || g.awayTeamId == null) continue;
-    opponentOf.set(g.homeTeamId, g.awayTeamId);
-    opponentOf.set(g.awayTeamId, g.homeTeamId);
+  const pair = (a, b) => {
+    opponentOf.set(a, b);
+    opponentOf.set(b, a);
+  };
+  const bracketGames = (bracket?.games ?? []).filter((g) => g.week === season.adviceWeek);
+  if (bracketGames.length) {
+    for (const g of bracketGames) if (g.a && g.b) pair(g.a.teamId, g.b.teamId);
+  } else {
+    for (const g of season.schedule ?? []) {
+      if (g.week !== season.adviceWeek || g.homeTeamId == null || g.awayTeamId == null) continue;
+      pair(g.homeTeamId, g.awayTeamId);
+    }
   }
 
   return season.teams
@@ -573,7 +583,15 @@ async function main() {
   // Matched on ESPN owner ids (SWIDs), which must never be published — so each
   // id is swapped for an opaque, league-salted key right here, before anything
   // reaches a team page. The SWID scan below would fail the build otherwise.
-  const h2h = buildHeadToHead(built.map((b) => ({ year: b.year, season: b.season, teamWeeks: b.teamWeeks })));
+  // A season whose playoffs the site hosts (b.bracket) keeps only its regular
+  // season here: ESPN's own playoff pairings that year are not league games.
+  const h2h = buildHeadToHead(
+    built.map((b) => ({
+      year: b.year,
+      season: b.season,
+      teamWeeks: b.bracket ? b.teamWeeks.filter((r) => r.week <= b.season.league.regularSeasonWeeks) : b.teamWeeks,
+    }))
+  );
   const keyOf = (managerId) => publicManagerKey(managerId, String(config.leagueId ?? current.season.league.id));
   for (const b of built) {
     for (const detail of b.teamDetail) {
