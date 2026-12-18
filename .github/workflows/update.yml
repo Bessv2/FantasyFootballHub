@@ -23,7 +23,9 @@ name: Update league data
 # games are on does not stop after one update: scripts/live-loop.mjs keeps it
 # going, republishing about every minute, until the games are over. Jobs are
 # capped at 6 hours, so it hands over to a fresh run of this workflow before
-# that. The schedule below only has to land once per game window.
+# that. A run that lands up to 12 hours before a kickoff waits for it rather
+# than quitting, because GitHub only lands three to five scheduled runs a day.
+# The schedule below only has to land once in the 12 hours before a game.
 
 on:
   schedule:

@@ -11,6 +11,10 @@
  *     hours before kickoff), it fetches what moves during a game
  *     (fetch.mjs --live), rebuilds, and uploads the site straight to
  *     Cloudflare Pages if anything changed.
+ *   - A run that lands earlier on a game day, up to 12 hours before kickoff,
+ *     waits for it rather than quitting, with a full update every 15 minutes.
+ *     GitHub lands only a few scheduled runs a day, so the one that lands at
+ *     noon may be the last before the game.
  *   - Every 15 minutes it does a full fetch instead and commits the data, so
  *     git keeps the record.
  *   - It picks up anything merged to main while it runs.
@@ -33,6 +37,7 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== ''
 // Overridable only so the loop can be exercised end to end in a test run.
 const LIVE_EVERY_MS = num(env.LOOP_LIVE_EVERY_MS, 60_000);
 const PREGAME_EVERY_MS = num(env.LOOP_PREGAME_EVERY_MS, 5 * 60_000);
+const WAITING_EVERY_MS = num(env.LOOP_WAITING_EVERY_MS, 15 * 60_000);
 const FULL_EVERY_MS = num(env.LOOP_FULL_EVERY_MS, 15 * 60_000);
 const MAX_RUN_MS = num(env.LOOP_MAX_RUN_MS, 5.5 * 3600_000);
 const GRACE_MS = num(env.LOOP_GRACE_MS, GRACE_AFTER_LIVE_MS);
@@ -141,10 +146,11 @@ async function main() {
   let { mode, live } = await currentMode(started, lastLiveAt);
   if (live) lastLiveAt = started;
   if (mode === 'done') {
-    log('No NFL game on or due within two hours: one update was enough.');
+    log('No NFL game on or due within 12 hours: one update was enough.');
     return;
   }
-  log(`Games ${mode === 'live' ? 'in progress' : 'later today'}: staying on to keep the site current.`);
+  const why = { live: 'Games in progress', pregame: 'Kickoff within two hours', waiting: 'Kickoff later today' }[mode];
+  log(`${why}: staying on to keep the site current.`);
 
   let deployed = siteHash();
   let committed = deployed;
@@ -156,7 +162,8 @@ async function main() {
   let handover = false;
 
   for (;;) {
-    await sleep(lastTick + (mode === 'live' ? LIVE_EVERY_MS : PREGAME_EVERY_MS) - Date.now());
+    const every = { live: LIVE_EVERY_MS, pregame: PREGAME_EVERY_MS }[mode] ?? WAITING_EVERY_MS;
+    await sleep(lastTick + every - Date.now());
     lastTick = Date.now();
     if (lastTick - started >= MAX_RUN_MS) {
       handover = true;

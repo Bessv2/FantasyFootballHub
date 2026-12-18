@@ -12,8 +12,19 @@ export const SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/foo
 
 /** Keep going this long after the last live game, for final stat updates. */
 export const GRACE_AFTER_LIVE_MS = 20 * 60_000;
-/** A kickoff this close counts as "games today": update, but less often. */
+/** A kickoff this close: update every few minutes until it starts. */
 export const PREGAME_LEAD_MS = 2 * 3600_000;
+/**
+ * A kickoff this close: stay on and wait for it, updating now and then.
+ *
+ * GitHub lands only three to five scheduled runs a day, at random, whatever
+ * the cron says. On Thursday Dec 17 they came at 4:12 AM, 12:35 PM and
+ * 4:44 PM; the last two saw the 8:15 PM kickoff more than two hours off, quit,
+ * and nothing ran during the game. Waiting from up to 12 hours out means any
+ * run that lands on a game day carries through to kickoff (handing over to a
+ * fresh run every 5½ hours, which starts right away, unlike a scheduled one).
+ */
+export const WAITING_LEAD_MS = 12 * 3600_000;
 /** A game still marked "pre" this long after kickoff is a delayed start. */
 const LATE_START_MS = 3 * 3600_000;
 
@@ -27,15 +38,18 @@ export function scoreboardGames(json) {
 
 /**
  * 'live' while a game is in progress (and for a short grace period after the
- * last one ends), 'pregame' when one kicks off within two hours, else 'done'.
+ * last one ends), 'pregame' when one kicks off within two hours, 'waiting'
+ * when one kicks off within twelve, else 'done'.
  */
 export function loopMode(games, now, lastLiveAt = null, { graceMs = GRACE_AFTER_LIVE_MS } = {}) {
   if (games.some((g) => g.state === 'in')) return 'live';
   if (lastLiveAt !== null && now - lastLiveAt < graceMs) return 'live';
-  const soon = games.some(
-    (g) => g.state === 'pre' && g.kickoff !== null && g.kickoff - now <= PREGAME_LEAD_MS && now - g.kickoff < LATE_START_MS
-  );
-  return soon ? 'pregame' : 'done';
+  const ahead = games
+    .filter((g) => g.state === 'pre' && g.kickoff !== null && now - g.kickoff < LATE_START_MS)
+    .map((g) => g.kickoff - now);
+  if (ahead.some((ms) => ms <= PREGAME_LEAD_MS)) return 'pregame';
+  if (ahead.some((ms) => ms <= WAITING_LEAD_MS)) return 'waiting';
+  return 'done';
 }
 
 /**
