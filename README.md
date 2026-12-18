@@ -568,11 +568,11 @@ Reload button instead).
 **During games a run stays on.** GitHub starts scheduled runs late or not at
 all when it is busy; on recent game days almost none of the 5-minute runs
 started. So the last step, `scripts/live-loop.mjs`, keeps a run going while
-ESPN's public scoreboard shows a game in progress (or one kicking off within
-two hours):
+ESPN's public scoreboard shows a game in progress or one kicking off within
+12 hours:
 
-- about **every minute** while a game is live (every 5 minutes before
-  kickoff) it fetches what moves during a game (`fetch.mjs --live`: rosters,
+- about **every minute** while a game is live (every 5 minutes in the two
+  hours before kickoff, a full update every 15 minutes before that) it fetches what moves during a game (`fetch.mjs --live`: rosters,
   scores, matchups), rebuilds, and uploads the site straight to Cloudflare if
   anything changed;
 - every **15 minutes** it does a full fetch and commits the data, so git keeps
@@ -582,7 +582,10 @@ two hours):
 - 20 minutes after the last game ends it stops. Jobs are capped at 6 hours,
   so after 5½ it starts a fresh run of the workflow and hands over.
 
-So the schedule only has to land once per game window. The loop needs the
+GitHub lands only three to five scheduled runs a day, at random times, so a
+run that lands at noon on a Thursday has to carry through to the 8:15 PM
+kickoff itself. The schedule only has to land once in the 12 hours before a
+game. The loop needs the
 Cloudflare secrets below; without them it does nothing, because every publish
 would be a Git build.
 

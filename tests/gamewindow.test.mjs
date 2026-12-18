@@ -13,8 +13,20 @@ describe('loopMode (should the update job stay on?)', () => {
   test('pregame when a kickoff is within two hours', () => {
     assert.equal(loopMode([game('pre', '2026-12-13T20:30:00Z')], now), 'pregame');
   });
-  test('done when the next kickoff is further off', () => {
-    assert.equal(loopMode([game('pre', '2026-12-14T01:20:00Z')], now), 'done');
+  test('waiting when a kickoff is later today but more than two hours off', () => {
+    // Sunday night game, 6h20m away.
+    assert.equal(loopMode([game('pre', '2026-12-14T01:20:00Z')], now), 'waiting');
+    // Thursday Dec 17: the 4:44 PM run saw the 8:15 PM kickoff and quit.
+    assert.equal(loopMode([game('pre', '2026-12-18T01:15:00Z')], at('2026-12-17T21:44:33Z')), 'waiting');
+    // ...and the 12:35 PM run, 7h40m out, should have stayed on too.
+    assert.equal(loopMode([game('pre', '2026-12-18T01:15:00Z')], at('2026-12-17T17:35:00Z')), 'waiting');
+  });
+  test('done when the next kickoff is more than twelve hours off', () => {
+    assert.equal(loopMode([game('pre', '2026-12-15T01:15:00Z')], now), 'done'); // Monday night, ~30h
+    assert.equal(loopMode([game('pre', '2026-12-18T01:15:00Z')], at('2026-12-17T13:14:00Z')), 'done'); // 12h01m
+  });
+  test('the nearest kickoff decides between pregame and waiting', () => {
+    assert.equal(loopMode([game('pre', '2026-12-14T01:20:00Z'), game('pre', '2026-12-13T20:30:00Z')], now), 'pregame');
   });
   test('done on a quiet day with every game final', () => {
     assert.equal(loopMode([game('post', '2026-12-13T18:00:00Z')], now), 'done');
