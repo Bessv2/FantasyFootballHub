@@ -57,6 +57,21 @@ describe('advancing', () => {
     assert.equal(g(b, 'qf1').status, 'pending');
   });
 
+  test('once the play-in is final, the winner is in and the loser is out', () => {
+    // Dec 2026: Drake Maye Touch You (6) beat Old man's club (3); the site
+    // still called both "Play-in" and Old man's club "In playoff spot".
+    const done = computeBracket({ config, standings, scoreOf: scores([14]) });
+    const status = (b, id) => b.seeds.find((s) => s.teamId === id).status;
+    assert.equal(status(done, 6), 'bracket');
+    assert.equal(status(done, 3), 'out');
+    // Undecided or still being played: both stay in the play-in.
+    for (const scoreOf of [() => null, (w) => (w === 14 ? { score: 50, final: false } : null)]) {
+      const b = computeBracket({ config, standings, scoreOf });
+      assert.equal(status(b, 6), 'playIn');
+      assert.equal(status(b, 3), 'playIn');
+    }
+  });
+
   test('a full run to the final, champion and third place', () => {
     const b = computeBracket({ config, standings, scoreOf: scores([14, 15, 16, 17]) });
     assert.deepEqual(['qf1', 'qf2', 'qf3', 'qf4'].map((id) => g(b, id).winner), [8, 1, 2, 5]);

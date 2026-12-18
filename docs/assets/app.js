@@ -580,7 +580,9 @@ function renderOverview() {
       <li class="stat">
         <span class="stat__label">Weeks played</span>
         <span class="stat__value">${esc(status.weeksPlayed)}</span>
-        <span class="stat__note">of ${esc(league.regularSeasonWeeks)} regular season</span>
+        <span class="stat__note">${status.weeksPlayed > league.regularSeasonWeeks
+          ? `${esc(league.regularSeasonWeeks)} regular season + ${esc(status.weeksPlayed - league.regularSeasonWeeks)} playoff`
+          : `of ${esc(league.regularSeasonWeeks)} regular season`}</span>
       </li>
       <li class="stat">
         <span class="stat__label">Playoff spots</span>
