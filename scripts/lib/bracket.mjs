@@ -115,10 +115,11 @@ export function computeBracket({ config, standings, scoreOf, teamInfo = new Map(
 
   // Play-in: the two lowest eligible seeds. Without one, the 8 seed is direct.
   let eighth = bySeed(bracketSize);
+  let playIn = null;
   if (playInWeek && seeds.length > bracketSize) {
-    const pi = game('playin', 'Play-in', playInWeek, bySeed(bracketSize), bySeed(bracketSize + 1));
-    games.push(pi);
-    eighth = pi.winner;
+    playIn = game('playin', 'Play-in', playInWeek, bySeed(bracketSize), bySeed(bracketSize + 1));
+    games.push(playIn);
+    eighth = playIn.winner;
   }
 
   const [qfR, sfR, fR] = rounds;
@@ -144,10 +145,13 @@ export function computeBracket({ config, standings, scoreOf, teamInfo = new Map(
       tiebreak: 'Higher seed advances on a tied score.',
     },
     excluded: (config.excluded ?? []).map((e) => ({ ...who(e.teamId), seed: null, reason: e.reason ?? null })),
-    seeds: seeds.map((s) => ({
-      ...who(s.teamId),
-      status: s.seed < bracketSize ? 'bracket' : s.seed <= bracketSize + (playInWeek ? 1 : 0) ? (playInWeek ? 'playIn' : 'bracket') : 'out',
-    })),
+    seeds: seeds.map((s) => {
+      let status = s.seed < bracketSize ? 'bracket' : s.seed <= bracketSize + (playInWeek ? 1 : 0) ? (playInWeek ? 'playIn' : 'bracket') : 'out';
+      // A decided play-in: the winner is in the bracket, the loser is out.
+      if (playIn?.winner === s.teamId) status = 'bracket';
+      if (playIn?.loser === s.teamId) status = 'out';
+      return { ...who(s.teamId), status };
+    }),
     games,
     // Paying places, once decided.
     places: {

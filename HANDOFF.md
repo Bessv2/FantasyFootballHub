@@ -497,7 +497,9 @@ nine real teams do not fit ESPN's 8-team bracket. `config/playoffs.json` +
 4v5, 2v7, 3v6), semifinals Week 16, final and 3rd place Week 17. Each game is
 decided by the two teams' ESPN scores that week, whoever ESPN pairs them with
 (ESPN keeps all ten teams in a winners' or consolation game through Week 16).
-Ties go to the higher seed. The commissioner moved ESPN's playoffs to Weeks
+Ties go to the higher seed. Once the play-in is final its winner's seed
+status becomes `bracket` and the loser's `out`, so the loser stops showing as
+in a playoff spot. The commissioner moved ESPN's playoffs to Weeks
 14–17 (9 teams, CPU still in it, so ESPN's bracket is ignored), so every round is
 an ordinary ESPN week. A round placed after ESPN's final scoring period would be
 scored as **best ball** instead (`"scoring": "bestBall"`, `finalAfter`):
